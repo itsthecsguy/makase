@@ -272,7 +272,6 @@ pub const CARDS: &[Card] = &[
     },
     Card {
         how: How::Cmd("hyprland monitor internal mirror on"),
-        effect: Effect::Cuts,
         at_most: Enter::Twice,
         things: SCREEN,
         ..window("screen.mirror", Way::On, "Show the same picture on both screens", "Both screens show the same picture.")

@@ -1207,7 +1207,7 @@ window.titled	say	[go to|switch to|jump to] the [window|app] [with|that has|call
 window.titled	say	[find|bring up] the window [with|that has|called] {text}
 window.titled	may	<to win> [the|my|that] [window|app|program|one] <having> {text}
 window.titled	may	<to win> [the|my|that] [window|app|program] (that is|that's|which is) about {text}
-window.titled	may	<go> (back|over) to [the|my|that] <workspace> [with|that has|which has|where i have|that i have|where] {text}
+window.titled	may	<go> (back|over) to [the|my|that] <workspace> [with|that has|which has|where i have|that i have] {text}
 window.titled	may	[which|what] <workspace> has {text}
 window.titled	may	[which|what] [window|app|one] (is|has) the one with {text}
 window.titled	may	[which|what] window has {text}
@@ -1277,7 +1277,7 @@ app.pin	may	[put|keep|have|show|leave] <my> {app} <win> [<on top>|above this|ove
 app.pin	may	[keep|have|leave|show|put|i want] <my> {app} <win> [visible|in view|in sight|where i can see it|visible on every workspace|visible on all workspaces|visible everywhere] (all the time|always|at all times)
 
 # The video, the picture and the like, which is the window in use.
-clip	list	(the|this|my|that|a) (little|small|tiny|big|large|whole) [video|movie|film|clip|game|player|picture|call|stream|show|document|page|chat] (window|player)
+clip	list	(the|this|my|that|a) (little|small|tiny|big|large|whole) [video|movie|film|clip|game|player|picture|call|stream|chat] (window|player)
 stays	list	(so|so that) (it|that it) [stays in view|stays visible|stays on top|is always visible|is always there|follows me|goes with me|comes with me|comes along|stays|stays there|is on every workspace|shows on every workspace]
 everywhere	list	(on|across|in) [every|all|all my|all the|each] [workspace|workspaces|desktop|desktops|space|spaces]
 window.pin	may	[pin|keep|stick|hold|put|leave] [<w>|<clip>|<described>] (always) (<on top>|up|up there|floating|visible|in view) <stays> (<everywhere>|when i switch|when i change workspace|when i switch workspaces)
@@ -1318,7 +1318,7 @@ window.list	may	[show|show me|give me|open|see|i want|let me see] (an|the) overv
 window.list	may	(an) overview of (all) (my|the) (open) [windows|apps]
 window.this	say	[what|which] [window|app|program] [is this|am i in]
 window.this	say	[what|what's|what is] the name of this [window|app|program]
-window.this	may	[what|which] [window|app|program|application] (is this|am i in|am i using|is open here|is in front|is this one|do i have here) (right now|now|at the moment|called)
+window.this	may	[what|which] [window|app|program|application] [is this|am i in|am i using|is open here|is in front|is this one|do i have here) (right now|now|at the moment|called)
 window.this	may	[what is|what's|how is] (this|the current) [window|app|program|application] (called|named|again)
 window.group	say	[group|stack|put|combine|merge|collect] (these|the|my|all|both|all my|all these|the two|these two) windows [as|into|in|in to] tabs
 window.group	say	[make|turn] (these|the|my) windows into tabs
@@ -1393,7 +1393,7 @@ app.narrower	may	make <my> {app} <win> (<bit>|much|a lot) less wide
 app.narrower	may	<my> {app} <win> is <far> too wide
 
 # What a third list left open.
-window.titled	may	[which|what] (one|ones) (of these|of them|of my windows|of the windows) (has|have) {text}
+window.titled	may	[which|what] [one|ones] (of these|of them|of my windows|of the windows) [has|have] {text}
 window.last	may	[go to|go back to|switch to|switch over to|switch back to|take me to|take me back to|get me back to|bring back|show me|back to|where is|where's] the [document|page|file|thing|text|letter|article|sheet|note|email|message|video] i [was|was just] [editing|reading|writing|watching|looking at|working on|typing|in|on|typing in] (before|just now|a moment ago|earlier)
 window.restore	may	[get|bring|give me|put] [that|the|my] window back (that|which) i [put away|hid|minimized|minimised|stashed|tucked away]
 window.restore	may	[where are|where did|show|show me|bring back|get back] (the|my|all the) windows (that) i [hid|put away|minimized|minimised] (go)
@@ -1410,7 +1410,7 @@ window.to_screen	may	<move> <clip> (over|up) <to> [the|my|that] [<other>|<certai
 screen.next	may	<go> (over) to <screen> (number) [2|two]
 focus.app	may	(the) <workspace> with (the|my) {app} (on it|in it|open)
 here.close	may	[close|shut|quit] [the lot|them both|both|both of them|both windows|both of these|both the windows|these two|these two windows|the two windows]
-window.min	may	[put|set|leave|keep] <w> (to|on|off to) [one|the] side (for later|for now|for a bit|for a moment)
+window.min	may	[put|set|leave|keep] <w> (to|on|off to) one side (for later|for now|for a bit|for a moment)
 window.min	may	[park|hide|stash|tuck] <w> (away) [somewhere|somewhere safe|out of the way|where nobody sees it|from view] (for later|for now)
 window.min	may	hide <w> from (my|the) [boss|kids|mum|mom|wife|husband|colleagues|everyone|people|view|others]
 window.list	may	[list|show|show me|tell me|see] [what's open|all that's running|everything running|everything that's running]
@@ -1420,3 +1420,7 @@ screen.mirror	may	[show|put|have|get] (my|the|this) laptop screen (also) [on|ont
 screen.mirror	may	[the same|same] [picture|image|thing] on <beamers> as [on here|here|on this|on my laptop|on the laptop|on this screen|on my screen]
 screen.mirror	may	[can|let|make|have] <beamers> show [what i see|what's here|what i have here|the same|the same thing|the same picture|what's on my screen|what's on my laptop|my screen]
 screen.mirror	may	i want [everyone|everybody|them|people|the class|the room|the others] to see my screen on <beamers>
+window.titled	may	[bring|get] up [the|my|that] [window|app] <having> {text}
+window.bigger	may	make <w> [as big as|big enough to|big so] [you can|read|i can read|i can see it]
+# The night light, and no window that fills the screen.
+night.off	may	(the|my|this) <screen> [is|looks|went|turned|has gone|has turned] (all|so|too|very|really|a bit|completely) [orange|yellow|red|amber|brown|reddish|yellowish] (again|now) (and) [put|get|make|turn|bring|set|change] (it|the colours|the colors) (back) (to) normal (again)

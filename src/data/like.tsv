@@ -2087,3 +2087,99 @@ side.to_screen	the left one belongs on the big screen
 side.to_screen	throw the right one over to the other display
 side.to_screen	get the left window across to the external monitor
 side.to_screen	top window to the other screen
+app.to_next	the browser to the next workspace
+app.to_next	push the music app one desktop further
+app.to_next	an app on the workspace after this
+app.to_next	the chat goes one workspace over
+app.to_next	shift the editor along one desktop
+app.to_next	the mail app on the other workspace
+app.to_next	next desktop for the browser
+app.to_next	the player one workspace to the right
+app.to_prev	the browser to the previous workspace
+app.to_prev	push the music app one desktop back
+app.to_prev	an app on the workspace before this
+app.to_prev	the chat goes back one workspace
+app.to_prev	shift the editor back one desktop
+app.to_prev	the mail app one workspace to the left
+app.to_prev	previous desktop for the browser
+app.to_prev	the player back where the last workspace is
+app.to_empty	a workspace only for the browser
+app.to_empty	the music app on a desktop of its own
+app.to_empty	an app on an empty workspace
+app.to_empty	the chat on a new desktop by itself
+app.to_empty	the editor wants a desktop alone
+app.to_empty	put the mail app where nothing else is
+app.to_empty	a free desktop for the browser
+app.to_empty	the player on a clean workspace
+app.wider	a wider browser window
+app.wider	the editor is too narrow
+app.wider	more width for the browser
+app.wider	stretch the chat sideways
+app.wider	the mail app should be wider
+app.wider	widen the music app
+app.wider	the table does not fit in the calculator's width
+app.wider	the terminal needs more columns
+app.narrower	a narrower browser window
+app.narrower	the editor is too wide
+app.narrower	less width for the browser
+app.narrower	squeeze the chat sideways
+app.narrower	the mail app should be narrower
+app.narrower	narrow the music app
+app.narrower	a slim chat window at the side
+app.narrower	the terminal needs fewer columns
+window.titled	the window with the invoice
+window.titled	find the window by its title
+window.titled	where is the window with my letter
+window.titled	go to the one with the budget
+window.titled	the window that says minutes
+window.titled	which window has the recipe
+window.titled	bring the window with the map to the front
+window.titled	the page with the timetable is open somewhere
+window.terminal	where is my terminal
+window.terminal	go to the terminal i had open
+window.terminal	the terminal window is gone
+window.terminal	back to the console
+window.terminal	find the command line window
+window.terminal	show the open terminal again
+window.terminal	i lost the terminal
+window.terminal	the terminal is hiding somewhere
+window.this	which window is this
+window.this	what app am i in
+window.this	the name of this window
+window.this	what is this program called
+window.this	tell me what i am looking at
+window.this	which program is in front
+window.this	what is the title of this window
+window.this	is this the browser or something else
+window.group	group these windows
+window.group	windows as tabs
+window.group	tabbed windows
+window.group	stack the windows in one place as tabs
+window.group	put two windows in one tab group
+window.group	ungroup the windows
+window.group	take it out of the group
+window.group	flip between windows in a group
+window.corner	put the window in the corner
+window.corner	a small video in the bottom right
+window.corner	top left corner
+window.corner	park it in the corner of the screen
+window.corner	the window in the lower right
+window.corner	move it up into the corner
+window.corner	a quarter of the screen for this
+window.corner	the player down in the corner
+screen.mirror	the same picture on both screens
+screen.mirror	mirror the laptop
+screen.mirror	show my screen on the projector
+screen.mirror	duplicate the display
+screen.mirror	the beamer should show what i see
+screen.mirror	clone the screen to the tv
+screen.mirror	everyone should see my screen on the big one
+screen.mirror	presentation on both displays
+screen.apart	stop mirroring
+screen.apart	extend the desktop to the other screen
+screen.apart	a different picture on each screen
+screen.apart	do not duplicate the display
+screen.apart	the projector as a second screen
+screen.apart	the tv should not show my laptop
+screen.apart	end the mirroring
+screen.apart	two screens side by side as one desktop
