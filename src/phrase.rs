@@ -598,6 +598,13 @@ impl Reader<'_, '_> {
             let side = slot::SIDES.iter().find(|side| **side == value);
             return side.copied().ok_or(format!("{{{name}}} does not take {value}"));
         }
+        // "Add 5 minutes" names none, and "the one I just set" is the last.
+        if self.card.slots[self.slot(name)?].1 == Slot::Reminder {
+            return [timers::ONLY, "last", "next"]
+                .into_iter()
+                .find(|one| *one == value)
+                .ok_or(format!("{{{name}}} does not take {value}"));
+        }
         let (Slot::Number { min, max } | Slot::Percent { min, max }) = self.card.slots[self.slot(name)?].1 else {
             return Err(format!("{{{name}}} takes no number"));
         };
@@ -1157,12 +1164,13 @@ fn choices(slot: Slot) -> Vec<String> {
         Slot::Side => some(slot::SIDES),
         Slot::Length => some(timers::LENGTHS),
         Slot::Clock => some(timers::CLOCKS),
+        Slot::More => some(timers::MORE),
         Slot::Turn => some(screen::TURNS),
         Slot::City => some(facts::SAMPLES),
         Slot::Number { min, max } | Slot::Percent { min, max } => vec![min.to_string(), max.to_string()],
         Slot::App | Slot::Site | Slot::Address | Slot::Folder | Slot::Theme | Slot::Font | Slot::Text => Vec::new(),
         // What fits depends on the desktop, or anything does.
-        Slot::Size | Slot::Rate | Slot::Output | Slot::Sum => Vec::new(),
+        Slot::Size | Slot::Rate | Slot::Output | Slot::Sum | Slot::Reminder => Vec::new(),
     }
 }
 

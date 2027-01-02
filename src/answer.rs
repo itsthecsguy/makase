@@ -17,7 +17,7 @@ use crate::state::{self, Asked, Desktop};
 use crate::switch::{self, plain, Switch};
 use crate::system::{words, Paths, RealSystem, System};
 use crate::wire::{self, is_talk};
-use crate::{about, bind, clock, facts, fast, guard, pick, reader, slash};
+use crate::{about, bind, clock, facts, fast, guard, pick, reader, remind, slash};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::cell::OnceCell;
@@ -668,9 +668,10 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
             && !said.windows(2).any(|two| two[0] == "get" && two[1] != "rid")
     };
     // It makes a reminder of what it cannot place, too. "Hang up" became one in
-    // ten minutes.
+    // ten minutes. "Battery ok for a 2 hour movie?" has a length and wants none.
     let makes_up_a_time = |action: &Action| {
-        matches!(action, Action::Cmd { argv } if argv.len() > 1 && argv[0] == "reminder" && argv[1].starts_with(|c: char| c.is_ascii_digit())) && !cover::names_a_time(text)
+        matches!(action, Action::Cmd { argv } if argv.len() > 1 && argv[0] == "reminder" && argv[1].starts_with(|c: char| c.is_ascii_digit()))
+            && (!cover::names_a_time(text) || remind::is_about_something_else(text))
     };
     if is_fallback || actions.iter().any(|action| lists_packages(action) || makes_up_a_time(action)) {
         return Some(NO_IDEA.into());

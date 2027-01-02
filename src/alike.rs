@@ -261,7 +261,21 @@ pub mod tests {
             .map(|line| line.split_once('\t').unwrap())
             .collect();
         // These are another card with a number or a time, and the lines lead there.
-        let twins = ["charge.limit_to", "quiet.for_until", "power.later_at", "power.keep_in", "power.keep_at"];
+        let twins = [
+            "charge.limit_to",
+            "quiet.for_until",
+            "power.later_at",
+            "power.keep_in",
+            "power.keep_at",
+            "power.no_in",
+            "power.longer",
+            "power.when",
+            "quiet.longer_by",
+            "timer.pause_of",
+            "quiet.left",
+            "quiet.off_at",
+            "timer.left_of",
+        ];
         for card in deck().into_iter().filter(|card| !twins.contains(&card.id)) {
             let own = lines.iter().filter(|(id, _)| *id == card.id).count();
             assert!(own >= 8, "{} has {own}", card.id);

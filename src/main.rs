@@ -50,6 +50,7 @@ mod plan;
 mod policy;
 mod prompt;
 mod reader;
+mod remind;
 mod renames;
 mod request;
 mod routes;
@@ -257,7 +258,11 @@ fn read_cards(request: &str, here: &Here) -> Read {
             return told;
         }
     }
-    match guard::held(request, read) {
+    let read = match guard::held(request, read) {
+        Read::No => remind::read(request, here),
+        read => read,
+    };
+    match read {
         Read::No => without_time(request, here),
         read => read,
     }

@@ -200,3 +200,99 @@ quiet.stays	hold my messages till i am done
 quiet.stays	let nobody bother me until i finish
 quiet.stays	focus time until i'm finished
 quiet.stays	notifications off until i'm back
+quiet.at	turn do not disturb on at 9
+quiet.at	start do not disturb at noon
+quiet.at	silence popups from 3 on
+quiet.at	let messages through again at 5
+quiet.at	end the quiet at six
+quiet.at	do not disturb starting at 2
+quiet.at	from 10 on i want no popups
+quiet.at	popups back on at 4
+quiet.longer	20 more minutes without popups
+quiet.longer	stay quiet for another hour
+quiet.longer	keep the messages away a little longer
+quiet.longer	another half hour of do not disturb
+quiet.longer	make the quiet time longer
+quiet.longer	i need 15 more minutes of focus
+quiet.longer	hold popups back for another 10 minutes
+quiet.longer	do not disturb a bit longer
+timer.stop	the pasta is done, cancel that one
+timer.stop	i no longer need the one for the laundry
+timer.stop	cancel only the next reminder
+timer.stop	get rid of the tea timer
+timer.stop	the call is off, drop its reminder
+timer.stop	one of my timers can go
+timer.stop	take the dentist reminder away
+timer.stop	that alarm is not needed now
+timer.more	another 5 minutes on the clock
+timer.more	the cake needs 10 more minutes
+timer.more	a little more time on the timer
+timer.more	let it run 3 minutes longer
+timer.more	2 extra minutes for the eggs
+timer.more	i need more time before it rings
+timer.more	give it another quarter of an hour
+timer.more	ring 5 minutes later than planned
+timer.longer	add 5 minutes to the countdown
+timer.longer	snooze the reminder
+timer.longer	ring again in ten minutes
+timer.longer	push that reminder back
+timer.longer	delay the alarm by 20 minutes
+timer.longer	put the reminder off for an hour
+timer.longer	extend the running timer
+timer.longer	not yet, remind me later again
+timer.shorter	take 5 minutes off the countdown
+timer.shorter	ring a bit earlier
+timer.shorter	the timer is too long, cut 10 minutes
+timer.shorter	bring the reminder forward
+timer.shorter	less time on the timer
+timer.shorter	shorten the countdown
+timer.shorter	the pasta is almost done, 2 minutes less
+timer.shorter	i want to be reminded sooner
+timer.move	make the reminder come at 6 instead
+timer.move	change the time of the reminder
+timer.move	the meeting moved to 4, move the reminder
+timer.move	set the dentist reminder to another time
+timer.move	the reminder should come at noon
+timer.move	reschedule that reminder
+timer.move	shift my alarm to half past eight
+timer.move	remind me of that at 7 and not at 6
+timer.reset	set the running timer to 20 minutes
+timer.reset	the timer should have 15 minutes left
+timer.reset	make it ring in 10 minutes instead
+timer.reset	change how long the timer runs
+timer.reset	30 minutes on the clock instead
+timer.reset	i meant 12 minutes for that timer
+timer.reset	correct the timer to an hour
+timer.reset	the countdown should be half an hour
+timer.again	run the same timer again
+timer.again	start the countdown from the top
+timer.again	once more from the start with that timer
+timer.again	repeat the last timer
+timer.again	begin the timer anew
+timer.again	set the same timer one more time
+timer.again	the timer back to the beginning
+timer.again	rerun the timer
+timer.left	how much longer until it rings
+timer.left	is the timer almost done
+timer.left	how long till my reminder
+timer.left	minutes left on the clock
+timer.left	when will it ring
+timer.left	how far is the countdown
+timer.left	how much of the timer is over
+timer.left	does the timer still run
+timer.pause	pause the countdown
+timer.pause	stop the clock for a moment
+timer.pause	hold the timer while i answer the door
+timer.pause	freeze the countdown
+timer.pause	let the timer go on
+timer.pause	resume the countdown
+timer.pause	halt the timer and go on later
+timer.pause	take a break from the timer
+power.no_at	restart tonight at 3
+power.no_at	lock the screen at five
+power.no_at	put the laptop to sleep at midnight
+power.no_at	reboot at noon
+power.no_at	suspend at half past ten
+power.no_at	log me out at 6
+power.no_at	screen off at 11
+power.no_at	lock up when it is 9

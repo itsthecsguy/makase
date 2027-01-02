@@ -1677,8 +1677,8 @@ fn for_how_long(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     if !is_vague || !is_quiet(&one(phrases, &before, here)) {
         return Read::No;
     }
-    // "For 30" is as many minutes.
-    if is_number {
+    // "For 30" is as many minutes, and "for 2" may be hours.
+    if is_number && rest.parse::<f64>().is_ok_and(|n| n >= 5.0) {
         return match one(phrases, &format!("{before} for {rest} minutes"), here) {
             Read::One(reading) => Read::One(Reading {
                 evidence: Evidence::Likely,
@@ -2655,7 +2655,7 @@ const MORE: &[&str] = &[
 ];
 const POLITE: &[&str] = &["please", "pls", "can", "could"];
 
-fn starts_an_order(word: &str) -> bool {
+pub fn starts_an_order(word: &str) -> bool {
     [ORDERS, MORE, POLITE].iter().any(|list| list.contains(&phrase::plain(word).as_str()))
 }
 
@@ -3319,7 +3319,8 @@ pub fn rank(card: &cards::Card, in_slots: usize) -> (usize, usize) {
         Slot::Text => 4,
         // The ones no other slot is taken for stand beside the themes.
         Slot::Theme | Slot::Font | Slot::Address | Slot::Side | Slot::Number { .. } | Slot::Percent { .. } => 3,
-        Slot::Length | Slot::Clock | Slot::Size | Slot::Rate | Slot::Turn | Slot::Output | Slot::City | Slot::Sum => 3,
+        Slot::Length | Slot::Clock | Slot::More | Slot::Size | Slot::Rate | Slot::Turn | Slot::Output | Slot::City | Slot::Sum => 3,
+        Slot::Reminder => 4,
     };
     (in_slots, card.slots.iter().map(|(_, slot)| loose(slot)).max().unwrap_or(0))
 }
