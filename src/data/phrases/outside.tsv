@@ -370,7 +370,7 @@ media.what	say	(the) (name|title|artist) (of) [this|current|the current] <song> 
 media.what	say	[show|tell|see|check|display|give|get] (me) (the|what the) [current|playing|currently playing] [<song>|music] (is|name|title|info|please)
 media.what	may	[now playing|song info|currently playing|current song|shazam|shazam this|what's this playing|what is this playing|what is this song playing|name that song|name that tune|name this tune|name this song|identify this song|identify the song|identify this|track info|track name|song title|recognize this song|recognise this song]
 media.what	may	(i) [like|love|dig|really like|really love|know] this (<song>|one|music|tune|a lot) (but|so much) [what is it|what's it called|what is it called|what's this|what is this|what song is it|what song is this|who is it|who is this|who sings it|who sings this|who's this|whats it called|what's the name|what's the title|who is it by|who's it by|who is this by|who's this by|who's singing]
-media.what	may	[this is nice|this is good|this is great|nice|cool|ooh|oh|wow|this slaps|this is fire] [what song is this|what song is it|what <song> is this|what <song> is it|what is this|what's this song]
+media.what	may	[this is nice|this is good|this is great|nice|cool|ooh|oh|wow|this slaps|this is fire] [what song is this|what song is it|what <song> is this|what <song> is it|what's this song]
 media.what	may	[what|which] [song|track|tune|artist|band|singer] is this (its|it's|this|that|sounds|i) (so) [fire|good|great|nice|amazing|love it|like it|slaps|is good|is great|is nice|is fire|beautiful|lovely|catchy]
 media.what	say	what (music|song|songs) [am i|are we] (listening to|hearing|playing) (now|right now|at the moment|here)
 
@@ -380,9 +380,9 @@ gear	list	[tunes|songs|radio|beats|sound|audio|volume|sound volume|volume level|
 level	list	[tunes|songs|radio|beats|sound|audio|volume|sound volume|volume level|sound level|speakers|speaker|headphones|headset|earphones|earbuds|music|song]
 seen	list	[video|movie|film|podcast|game]
 steps	list	(<bit>|a notch|a touch|a hair|a smidgen|one notch|1 notch|one step|1 step|a step|a bit more|a little more|more|even more|further|a bit further)
-higher	list	[raise|increase|boost|up|turn up|bump up|pump up|crank up|push up|dial up|amp up|amplify|jack up|hike up|notch up|move up|step up|blast|crank|pump]
+higher	list	[raise|lift|increase|boost|up|turn up|bump up|pump up|crank up|push up|dial up|amp up|amplify|jack up|hike up|notch up|move up|step up|blast|crank|pump]
 lower	list	[lower|reduce|decrease|drop|turn down|bump down|push down|bring down|dial down|dial back|tone down|move down|put down|step down|take down|quieten|quieten down|quiet down|quiet|soften|cut back|cut down|tone|ease]
-carry	list	[turn|bring|push|bump|dial|put|move|get|take|nudge|crank|tone|notch|knock|set|make|have]
+carry	list	[turn|jack|lift|bring|push|bump|dial|put|move|get|take|nudge|crank|tone|notch|knock|set|make|have]
 toofar	list	[is|are|is still|are still|seems|sounds|is way|are way|is a bit|is a little|is far|is much|is just|are a bit|is kinda|is kind of|is getting|got|feels]
 faint	list	[quiet|low|soft|silent|faint|weak]
 noisy	list	[loud|high|noisy|deafening]
@@ -483,7 +483,7 @@ sound.set	say	[set|turn|put|change|bring|make|get|crank|push|drop|raise|increase
 sound.set	say	[set|put|make|get|adjust] <my> [sound|audio|volume|sound volume|volume level|sound level|speakers|speaker|music|headphones] at {n}
 sound.set	may	[set|turn|put|change|bring|make|get|crank|push|drop|raise|increase|lower|reduce|decrease|adjust|take|cut|bump|dial|move] <my> [sound|audio|volume|sound volume|volume level|sound level|speakers|speaker|music|headphones] (up|down|back) [to about|to around|to like|to just|to only|down to|up to] {n}
 sound.set	say	[sound|audio|volume|speakers|music|headphones] (up|down|back|level) to {n}
-sound.set	say	[sound|audio|volume|speakers] (level) at {n}
+sound.set	say	[sound|audio|volume|speakers|headphones] (level) at {n}
 sound.set	say	[sound|audio|volume|speakers|music|headphones] on {n}
 sound.set	may	[sound|audio|volume|speakers|music|headphones] (up|down|back|level) [to about|to around|to just|to only] {n}
 sound.set	may	[sound|audio|volume|speakers] at [about|around] {n}
@@ -509,7 +509,7 @@ sound.set	say	(turn|set|put|bring) <my> [sound|volume|audio|speakers|music] [dow
 
 # The microphone
 micro	list	[microphone|mic|mike|micro|mic input|audio input|sound input|input]
-talk	list	(in|on|for|during) (the|this|a|my) [call|meeting|zoom|teams|video call|phone call|conference|conference call|discord|chat|zoom call|class|lecture|interview|voice chat]
+talk	list	[in|on|for|during] (the|this|a|my) [call|meeting|zoom|teams|video call|phone call|conference|conference call|discord|chat|zoom call|class|lecture|interview|voice chat]
 quiet me	list	[mute|silence|cut|kill|stop|turn off|switch off|shut off|disable|deactivate|<off>|block]
 mic.mute	say	<quiet me> <my> [microphone|mic|mike|mic input|audio input] (<talk>|for now|for a sec|for a second|for a minute|for a moment|for a bit|a sec|quickly|real quick)
 mic.mute	may	<quiet me> <my> [microphone|mic|mike|mic input|audio input] [again]
