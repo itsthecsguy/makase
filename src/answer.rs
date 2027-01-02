@@ -492,6 +492,8 @@ pub fn negated(text: &str, actions: &[Action]) -> bool {
     };
     if [
         "anything but",
+        "everything but",
+        "all but",
         "but not",
         "except",
         "apart from",
@@ -1547,6 +1549,7 @@ mod tests {
             ("stop opening slack at startup", vec![Action::Start { program: "slack".into() }], true),
             ("leave the bar alone but turn the gaps off", vec![cmd("toggle fullscreen desktop off")], true),
             ("anything but tokyo night", vec![cmd("theme set Tokyo Night")], true),
+            ("mute everything but the music", vec![cmd("audio output muted on")], true),
             ("don't use the performance profile", vec![cmd("powerprofiles set autodetect performance")], true),
             ("don't lock the screen", vec![cmd("toggle idle stay-awake")], false),
             ("i don't want blur", vec![set("decoration.blur.enabled", "off")], false),
