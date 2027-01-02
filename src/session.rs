@@ -197,6 +197,12 @@ impl Behind {
     fn is_newer(&self) -> bool {
         matches!(self, Behind::Words(..))
     }
+
+    /// Whether the answer to `request` is of no use any more. A space behind it
+    /// asks for the same words again, and the reply to them is kept.
+    fn is_other_than(&self, request: &str) -> bool {
+        matches!(self, Behind::Words(words, _) if words != request)
+    }
 }
 
 /// Looks for what came in, and waits up to so long for it.
@@ -1131,7 +1137,7 @@ impl<'a> Desk<'a> {
                     if begun.elapsed() >= ROWS_WAIT {
                         tell_rows(&mut rows, &mut sent, tell);
                     }
-                    look(Duration::ZERO).is_newer()
+                    look(Duration::ZERO).is_other_than(asked.text)
                 };
                 let mut answer = self.with_model(asked, has_rows, at, kept, &mut newer);
                 if let (true, Ok((event, _))) = (late, &mut answer) {
@@ -1831,10 +1837,11 @@ mod tests {
         let mut newer = |_| {
             looks += 1;
             assert!(looks < 200, "a newer request does not end the wait");
-            if looks < 4 {
-                Behind::Nothing
-            } else {
-                Behind::Words("tokyo night".into(), Instant::now())
+            match looks {
+                1 => Behind::Nothing,
+                // The same one again does not.
+                2 | 3 => Behind::Words(FOR_MODEL.into(), Instant::now()),
+                _ => Behind::Words("tokyo night".into(), Instant::now()),
             }
         };
         let stopped = desk.ask(&asks_for(3, FOR_MODEL, 0), &mut newer, &mut |_| ());
