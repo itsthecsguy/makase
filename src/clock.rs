@@ -325,12 +325,7 @@ pub fn cannot(request: &str) -> Option<String> {
             return Some(format!("What time {day}? Type it with the time, such as: remind me {day} at {hour}"));
         }
     }
-    // "Remind me 10 minutes before the call". When the call is, only the user knows.
-    let typed: Vec<&str> = request.split_whitespace().collect();
-    let has_time = words.iter().any(|word| time_in(word).is_some_and(|(.., sure)| sure)) || pair(&["in", "at", "is"], &["a", "an", "half", "quarter", "noon", "midnight"]) || {
-        words.windows(2).any(|pair| ["in", "at", "by", "is"].contains(&pair[0]) && is_number(pair[1]))
-    };
-    if told && !has_time && ahead(&typed, &read).is_some() {
+    if now().is_some_and(|now| lacks_its_time(request, now)) {
         return Some("Makase does not know when that is. Type it with the time, such as: remind me at 2:50".into());
     }
     // "Add 10 minutes to the timer", "give it 5 more minutes", "5 more min on the pizza".
@@ -362,6 +357,15 @@ pub fn cannot(request: &str) -> Option<String> {
     }
     let all_known = words[at + 1..].iter().all(|word| SMALL.contains(word) || ENDS.contains(word));
     ((named || points) && has(ENDS) && all_known && at < 9).then(|| guard::ONE_REMINDER.into())
+}
+
+/// "Remind me 10 minutes before the call". When the call is, only the user knows, and
+/// the model would take the 10 minutes for the wait.
+fn lacks_its_time(request: &str, now: (u32, u32)) -> bool {
+    let request = timer::in_digits(request);
+    let typed: Vec<&str> = request.split(' ').collect();
+    let read: Vec<String> = typed.iter().map(|word| in_full(&close_edge(open_edge(word)).to_lowercase())).collect();
+    read.iter().any(|word| word.starts_with("remind")) && ahead(&typed, &read).is_some() && timed(&request, now) == in_digits(&request).unwrap_or(request)
 }
 
 /// "And another for the potatoes, 20 minutes" in the words the model knows.
@@ -927,11 +931,24 @@ mod tests {
             "set a pizza timer for 10 minutes",
             "remind me at half past five tomorrow to leave",
             "how much longer does the timer run",
-            "remind me 10 minutes before the call at 3",
-            "the call is at 3, remind me 10 minutes before",
-            "remind me an hour before the match at 8pm",
         ] {
             assert_eq!(cannot(request), None, "{request}");
+        }
+    }
+
+    #[test]
+    fn a_reminder_ahead_of_something_needs_its_time() {
+        for (request, lacks) in [
+            ("remind me 10 minutes before the call", true),
+            ("remind me five minutes early about the 3pm call", true),
+            // It is 14:46, and that is too late.
+            ("the call is at 14:50, remind me 10 minutes before", true),
+            ("remind me 10 minutes before the call at 5", false),
+            ("the call is at 5, remind me 10 minutes before", false),
+            ("remind me in 10 minutes to leave", false),
+            ("remind me at 5 to eat before the film", false),
+        ] {
+            assert_eq!(lacks_its_time(request, NOW), lacks, "{request}");
         }
     }
 
