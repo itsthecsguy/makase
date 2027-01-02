@@ -674,7 +674,9 @@ pub fn is_asked_for(request: &str, actions: &[Action], left: &Left) -> bool {
     }
     // "Pair a new mouse" is about Bluetooth, and not about the pointer.
     let pairs = ["pair", "connect"].contains(&said.words.first().map_or("", String::as_str)) && does.iter().all(|does| does.things.contains(&"bluetooth"));
-    let is_lost = |word: &String| CHANGES_IT.contains(&word.as_str()) || said.words.first() == Some(word) && request::is_heard(word) && !request::is_slip(word, VERBS);
+    // "Something new on the wallpaper" leaves the choice to Makase.
+    let is_lost =
+        |word: &String| CHANGES_IT.contains(&word.as_str()) || said.words.first() == Some(word) && word != "something" && request::is_heard(word) && !request::is_slip(word, VERBS);
     (left.things.is_empty() || pairs) && left.ways.is_empty() && left.numbers.is_empty() && left.order.is_none() && !left.odd.iter().any(is_lost) && !asked::is_bare(&said, &does)
 }
 
