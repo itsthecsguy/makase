@@ -1356,6 +1356,10 @@ fn is_remark(part: &str) -> bool {
     if part.contains(|c: char| c.is_ascii_digit()) || words.iter().any(|word| WISHES.contains(&word.as_str())) || has_an_order(&words) {
         return false;
     }
+    // "Change the layout so this is below" says how it should be.
+    if matches!(words.last().map_or("", String::as_str), "below" | "above" | "underneath" | "beside" | "stacked") {
+        return false;
+    }
     let text = format!("{} ", words.join(" "));
     let starts = STARTS.iter().any(|start| text.starts_with(&format!("{start} ")));
     let first = words.first().map_or("", String::as_str);
@@ -2964,6 +2968,8 @@ open.search	may	look for {text}
             ("it keeps staying on top, stop that", "Stop keeping this window on top"),
             ("close the one on the left", "no"),
             ("minimize the one on the right", "no"),
+            ("change the layout so this is below", "no"),
+            ("unhide firefox", "Go to Firefox"),
             ("go back to where i just was", "Go back to the last workspace"),
             ("pull firefox into this workspace", "Bring Firefox to this workspace"),
             ("i can't find my firefox window", "Go to Firefox"),

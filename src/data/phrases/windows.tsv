@@ -901,3 +901,8 @@ focus.app	may	i [can't find|lost|can't see] <my> {app} <win>
 focus.app	may	[find|locate|show me where] <my> {app} <win> (is)
 window.even	may	[reset|restore|fix|even out|balance] [the window sizes|my window sizes|the size of the windows|the sizes of the windows|the window layout]
 window.restore	may	[pop|bring|put|open|get] [it|this|that] back up (again|please)
+ws.empty	may	[win d|windows d|super d]
+app.here	may	[bring|pull|move|drag|grab|fetch|get] <my> {app} <win> (back|over) [to|onto] this screen
+focus.app	may	[unhide|un-hide|unminimize|unminimise|un-minimize|restore] <my> {app} <win>
+focus.app	may	<go> to the <workspace> [where {app} is|{app} is on|with {app} (on it)|that has {app} (on it)]
+window.to_scratch	may	[stash|hide|tuck|drop|stick|keep] <w> (away) [in|on|onto|into] (the|my) [scratchpad|scratch pad|scratch workspace]

@@ -271,6 +271,11 @@ mod tests {
             ("this should always be above the rest", "window.pin"),
             ("it keeps staying on top stop that", "window.unpin"),
             ("this thing locked up on me", "window.kill"),
+            ("this window is tiny", "window.bigger"),
+            ("can you make this tiny", "window.smaller"),
+            ("shrink the height of this", "window.shorter"),
+            ("resize this window to be bigger", "window.bigger"),
+            ("esc full screen", "window.unfull"),
         ]);
     }
 
@@ -286,6 +291,8 @@ mod tests {
             ("if this window is frozen close it", "-"),
             ("every window should be full screen", "-"),
             ("clean up my desktop", "-"),
+            ("this window is not full screen", "-"),
+            ("this does not stay on top", "-"),
             ("make it bigger and smaller", "-"),
             ("", "-"),
         ]);
