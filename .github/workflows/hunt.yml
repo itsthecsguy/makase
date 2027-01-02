@@ -1,0 +1,67 @@
+name: Hunt
+
+on:
+  push:
+    branches: ["hunt/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hunt-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  measure:
+    name: ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - id: want
+        run: |
+          grep -qxE "both|${{ matrix.arch }}" hunt/arch && echo "yes=1" >> "$GITHUB_OUTPUT" || true
+          grep -qx build hunt/build && echo "build=1" >> "$GITHUB_OUTPUT" || true
+      - if: steps.want.outputs.yes && steps.want.outputs.build
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+            vendor/llama.cpp
+          key: build-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('Cargo.lock', 'llama.commit', 'build.rs') }}
+          restore-keys: build-${{ runner.os }}-${{ matrix.arch }}-
+      - if: steps.want.outputs.yes
+        uses: actions/cache/restore@v4
+        with:
+          path: dist/model
+          key: model-${{ hashFiles('src/setup.rs') }}
+          restore-keys: model-
+      - if: steps.want.outputs.yes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p bin out
+          gh release download v0.5.1 -R "$GITHUB_REPOSITORY" -p "makase-${{ matrix.arch }}-linux" -O bin/base
+          chmod +x bin/base
+          python3 tools/model-check.py --model
+      - if: steps.want.outputs.yes && steps.want.outputs.build
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal && rustup default 1.100.0
+          tools/build-release.sh && cp "dist/makase-${{ matrix.arch }}-linux" bin/new
+      - if: steps.want.outputs.yes
+        run: |
+          export BASE="$PWD/bin/base" NEW="$PWD/bin/new" MODEL="$(python3 tools/model-check.py --model)" OUT="$PWD/out"
+          { lscpu | grep -E "Model name|^CPU\(s\)|Thread|L[123]"; free -m | head -2; } | tee out/machine.txt
+          bash hunt/hunt.sh 2>&1 | tee out/log.txt
+          exit "${PIPESTATUS[0]}"
+      - if: always() && steps.want.outputs.yes
+        uses: actions/upload-artifact@v4
+        with: { name: "out-${{ matrix.arch }}", path: out, retention-days: 3, if-no-files-found: ignore }
