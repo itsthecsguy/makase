@@ -45,7 +45,7 @@ A test build of 0.5.1 ran on the Omarchy 4.6.1 laptop, where a script typed into
 
 | Part | State |
 |---|---|
-| Cards | Done. 335 of them. 236 were in the first builds of 0.7.0, and 235 of those were each asked for at least once on Omarchy 4.6.3 in a virtual machine, with undo where they have one. The one left is staying awake for a request with a time, because the screen of that machine stays awake already. 11 more came with the later repairs of 0.7.0. Each of them ran [on 4.6.3 and 4.5.0](#undo-and-the-last-cards-of-070). Of the 88 of 0.8.0, 28 ran there before their part was merged, and [the merged builds](#080-in-virtual-machines) tried more of them. "Take a screenshot" got no further than waiting for somebody to pick a part of the screen. Brightness, the keyboard light, full power, the charge limit and dictation could not show an effect there, because the machine lacks the parts |
+| Cards | Done. 339 of them. 236 were in the first builds of 0.7.0, and 235 of those were each asked for at least once on Omarchy 4.6.3 in a virtual machine, with undo where they have one. The one left is staying awake for a request with a time, because the screen of that machine stays awake already. 11 more came with the later repairs of 0.7.0. Each of them ran [on 4.6.3 and 4.5.0](#undo-and-the-last-cards-of-070). Of the 88 of 0.8.0, 28 ran there before their part was merged, and [the merged builds](#080-in-virtual-machines) tried more of them. "Take a screenshot" got no further than waiting for somebody to pick a part of the screen. Brightness, the keyboard light, full power, the charge limit and dictation could not show an effect there, because the machine lacks the parts |
 | Allowlist, argument checks, risk tiers | Done. 62 command rules the model knows, four it does not, 214 menu entries and 61 settings. The first 38 rules are checked against the command list a real Omarchy 4.5.0 laptop printed |
 | Settings, key remaps, autostart | Written from Hyprland 0.56 and Omarchy 4.5 sources, unit tested against a fake `hyprctl`. The window gaps, the border width and the corner radius were applied and undone on a real laptop, and those and the volume on Omarchy 4.6.3 in a virtual machine. The rest were not |
 | Keybinding writer with conflict check and rollback | Done, unit tested against a fake `hyprctl` |
@@ -98,7 +98,7 @@ A question takes another way. See [questions](#questions). A plan the model was 
 
 ### Cards
 
-A card is one thing Makase can do. `src/cards/` has 335 of them in seven tables: what Omarchy's commands did before 0.7.0, things outside of Omarchy such as the music player, windows and workspaces, opening things, and since 0.8.0 values of the screen and the sound, timers, and questions. A card has a title, the sentence for when it is done, how it is done, what it costs if it was not meant, and what the box does around it. `makase cards` prints them.
+A card is one thing Makase can do. `src/cards/` has 339 of them in seven tables: what Omarchy's commands did before 0.7.0, things outside of Omarchy such as the music player, windows and workspaces, opening things, and since 0.8.0 values of the screen and the sound, timers, and questions. A card has a title, the sentence for when it is done, how it is done, what it costs if it was not meant, and what the box does around it. `makase cards` prints them.
 
 A card is done in one of two ways. Most run an `omarchy` command that is in the allowlist anyway. The others are a deed, which one of `src/window.rs`, `src/apps.rs`, `src/media.rs`, `src/outside.rs`, `src/screen.rs`, `src/timers.rs` and `src/facts.rs` carries out. The model cannot write a card, because its grammar has no word for one.
 
@@ -108,7 +108,7 @@ The phrases that lead to a card are in `src/data/phrases/`. A line has the card,
 window.float	say	[make|let|have] <it> float
 ```
 
-`[a|b]` is one of these, `(a|b)` is one of these or nothing, `<it>` is a list of words and `{n}` takes a number, an app, a folder, a site or a text. With up to 20 ways for each line they spell out to about 49,800 phrases. `src/reader.rs` holds a request against them. `src/sift.rs` first leaves out the lines that cannot fit, by the words each line needs. It never leaves out one that fits. On 1,200 practice requests the cards took 1.7 ms on average on an x86-64 server and 15 ms for the slowest.
+`[a|b]` is one of these, `(a|b)` is one of these or nothing, `<it>` is a list of words and `{n}` takes a number, an app, a folder, a site or a text. With up to 20 ways for each line they spell out to about 51,300 phrases. `src/reader.rs` holds a request against them. `src/sift.rs` first leaves out the lines that cannot fit, by the words each line needs. It never leaves out one that fits. On 1,200 practice requests the cards took 1.7 ms on average on an x86-64 server and 15 ms for the slowest.
 
 - A phrase has to fit from end to end. Only courtesy may stand around it, such as "please", "can you" or "asap". "Pause the music when the song ends" fits no phrase, and the model and its checks get it.
 - One word of five letters or more may have one wrong letter, if it is no word Makase knows. Common slips in short words, such as "opn", are in a list. The name of an app may have a slip when only one app fits. Numbers and words such as "on", "off" or "left" are never put right.
@@ -424,7 +424,7 @@ The same image also ran with a graphics driver, virtio with virgl, which hands t
 
 "nord", "switch to tokyo night" and "set the font to Hack Nerd Font" each name one installed theme or font and ask for nothing else. `src/fast.rs` looks the name up in the kept lists and builds the same action the model would have written. The model file is never opened. On the test laptop such a request takes 5 to 12 ms as a process of its own and under half a millisecond in a session.
 
-Since 0.7.0 [the cards](#cards) read far more. They answer 455 of the 2,189 labeled test requests, which were written for the model. This section is about the names alone.
+Since 0.7.0 [the cards](#cards) read far more. They answer 474 of the 2,189 labeled test requests, which were written for the model. This section is about the names alone.
 
 The rules lean towards leaving a request to the model, because a miss costs a few milliseconds and a wrong catch is a wrong plan.
 
@@ -1191,7 +1191,7 @@ src/typing.rs    how long a request that is still being typed waits for its plan
 src/common.txt   the words of the training phrases, the most frequent first
 src/fast.rs      requests that name a theme or font and need no model
 src/cards.rs     what a card is, and the plan for one
-src/cards/       the 335 cards, in seven tables
+src/cards/       the 339 cards, in seven tables
 src/phrase.rs    the phrases that lead to a card, and how a request is held against one
 src/sift.rs      which phrases are worth a try for a request
 src/slot.rs      numbers, apps, sites, folders and texts in a phrase
@@ -1565,7 +1565,7 @@ Two more new sets of 300 were scored on the build after that. One had 269 right,
 
 Another new set of 300 was scored on the build after that. It had 253 right, 16 of them with a warning, 4 wrong with a warning, 3 wrong without one and 40 without a plan. The first Enter ran one of the wrong ones. "Open word" opened LibreOffice Writer and did not say that Word is not there. Its misses were repaired by rule too, so it is used up, and the last build needs a count on another one.
 
-The cards answer 455 of the 2,189 labeled requests in `train/`, none of them wrong. In 0.7.0 it was 425. With the model for the rest, 2 of the 752 hand-written ones and 9 of the 477 with a typing slip came out wrong in 0.7.0, and none of the 960 with app names and reminders. On aarch64 it is 4 and 10.
+The cards answer 474 of the 2,189 labeled requests in `train/`, none of them wrong. In 0.7.0 it was 462. With the model for the rest, 2 of the 752 hand-written ones and 9 of the 477 with a typing slip came out wrong in 0.7.0, and none of the 960 with app names and reminders. On aarch64 it is 4 and 10.
 
 ## The sealed test
 

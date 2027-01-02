@@ -476,8 +476,7 @@ open.shot	may	<where-is-it> (the|that|my) (last) <snap> of (my|the|this) [screen
 open.shot	may	(the|that|my) <snap> (of) (my|the|this) (screen) (that) i (have) [took|made|just took|just made|just take|just make] [where is it|where did it go|where|show me|show it|open it]
 # Where Omarchy keeps what was filmed.
 filmed	list	[recording i just made|recording i made|recording|recordings|last recording|latest recording|last screen recording|screen recording|screen recordings|video of the screen|video of my screen|video i recorded|video i just recorded|video i made|video i just made|screen video|screen videos]
-open.folder	may	[where is|where's|wheres|where are|where did|where do|where can i find|where do i find|show me|find] (the|my|that|all my) <filmed> (go|gone|saved|end up|ended up|stored|kept|get saved|now) {folder=videos}
-open.folder	may	where [does it|does this|do you|does omarchy|does the computer] [save|put|keep|store] (the|my|all my) <filmed> {folder=videos}
+open.folder	may	[where is|where's|wheres|where are|where did|where do|where can i find|where do i find|show me|find] (the|my|that|all my) <filmed> (go|gone|end up|ended up|now) {folder=videos}
 open.folder	may	[where is|where's|wheres|where are|where did|where can i find|where do i find|open|show me|look in] (the|my) [recycle bin|waste basket|wastebasket|rubbish bin|rubbish|garbage|garbage can|dustbin|paper bin|waste bin|deleted files|deleted things] (go|gone) {folder=trash}
 open.download	may	[where is|where's|wheres|where can i find|where do i find|show me|open|find|i can't find|i cant find] (the|that|my) [file|thing|document|pdf|picture|one] (that) i (have) (just) downloaded (just now|a moment ago|a minute ago|today|earlier)
 # Omarchy's own menu.

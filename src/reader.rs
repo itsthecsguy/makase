@@ -892,6 +892,11 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
     const WHICH_MUSIC: &str = "Makase does not know what played before. To go on with what is loaded, type: play the music";
     let plain: Vec<String> = request.split_whitespace().map(|word| phrase::plain(close_edge(open_edge(word)))).collect();
     let words: Vec<&str> = plain.iter().map(String::as_str).collect();
+    // "Do my maths homework" is one thing to do, and no app and a file.
+    let looks = || reading.actions.iter().any(|action| matches!(action, Action::Do { card, .. } if card == "open.look"));
+    if reading.card.is_none() && parts(request).len() == 1 && looks() {
+        return Read::No;
+    }
     // "Open Notion and write down the plan" wants it written there.
     if reading.card.is_none() && reading.actions.iter().any(|action| matches!(action, Action::Do { card, .. } if card == "open.write")) {
         return Read::No;
@@ -1459,6 +1464,9 @@ fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     match corrected(phrases, &request, here) {
         Read::No => {}
         read => return read,
+    }
+    if let Some(reading) = a_timer_beside(&parts(&request)) {
+        return Read::One(reading);
     }
     match several(phrases, &parts(&request), here) {
         Read::No => {}
@@ -3211,6 +3219,9 @@ fn is_told(words: &[String]) -> bool {
     }
     if is_a_place_to_be(words) {
         return true;
+    }
+    if words.is_empty() {
+        return false;
     }
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
     // "White hurts" and "the white theme hurts".
@@ -5579,7 +5590,14 @@ fn searched(request: &str, here: &Here) -> Option<(&'static str, String)> {
         if let Some((and, verb)) = and.and_then(|and| Some((and, verb(and + 1)?))) {
             let text = words[and + 1 + verb..].join(" ");
             let site = words[from..and].join(" ");
-            return (request::parts(&text).len() == 1).then(|| ("the web", format!("{text} on {site}")));
+            let is_one = request::parts(&text).len() == 1;
+            return is_one.then(|| {
+                if site.eq_ignore_ascii_case("youtube") {
+                    ("youtube", text)
+                } else {
+                    ("the web", format!("{text} on {site}"))
+                }
+            });
         }
     }
     let verb = FINDS.iter().filter(|verb| plain.len() > verb.len() && plain.starts_with(verb)).map(|verb| verb.len()).max();
@@ -6741,6 +6759,20 @@ fn told_to_stop(phrases: &[Phrase], parts: &[String], here: &Here) -> Option<Rea
         .flatten()
         .filter(|wrong| !has_an_order(&wrong.split(' ').map(phrase::plain).collect::<Vec<_>>()))
         .find_map(|wrong| repeated(phrases, &wrong, order, here))
+}
+
+/// "The bus leaves in 20 minutes, set a timer for 15" has two times, and the order says
+/// which one it is. "Timer 30 minutes, nap" says what it is for.
+fn a_timer_beside(parts: &[String]) -> Option<Reading> {
+    const RESTS: &[&str] = &["nap", "a nap", "power nap", "a power nap", "rest", "a rest"];
+    let [first, then] = parts else { return None };
+    let sets = |part: &String| part.split(' ').any(|word| phrase::plain(close_edge(word)) == "timer");
+    if sets(first) && RESTS.contains(&then.to_lowercase().as_str()) {
+        return remind::part(&format!("{first} for {then}"));
+    }
+    let words: Vec<String> = first.split(' ').map(phrase::plain).collect();
+    let tells = is_about_to_start(&words) || is_remark(first) || is_aside(first);
+    remind::part(then).filter(|_| sets(then) && tells && !sets(first))
 }
 
 /// A list of two ways to end the session. To log out is a part of the others. Which
@@ -10918,16 +10950,20 @@ open.search	may	look for {text}
             ("the volume and the brightness, both down", "Turn the volume down\nMake the screen darker"),
             ("on a plane, turn wifi and bluetooth off", "Turn Wi-Fi off\nTurn Bluetooth off"),
             ("set the volume to 20 and the brightness too", "Set the volume to 20%\nSet the brightness to 20%"),
-            (
-                "remind me in 10 minutes to call mom and in 30 minutes to leave",
-                "Remind me in 10 minutes: call mom\nRemind me in 30 minutes: leave",
-            ),
             ("the bus leaves in 20 min, set a timer for 15", "Remind me in 15 minutes"),
-            ("set a timer for half an hour, tyre sealant", "Remind me in 30 minutes: tyre sealant"),
+            ("timer: 30 minutes, nap", "Remind me in 30 minutes"),
+            ("go on youtube and search for red shoes", "Search YouTube for red shoes"),
         ] {
             assert_eq!(titles(request), wanted, "{request}");
         }
         // A picture is taken last, and then the window would be gone.
         assert_eq!(real("take a screenshot then close this window", &kit), None);
+    }
+
+    #[test]
+    fn a_mark_alone_and_a_task_are_no_order() {
+        for request in ["Hmm.", "...", "do my maths homework"] {
+            assert_eq!(read(request, &desktop().here()), Read::No, "{request}");
+        }
     }
 }

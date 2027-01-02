@@ -2336,7 +2336,7 @@ more-of	list	[other|another|better|stronger|free|open|different|more|any other|a
 panel.power	may	[plugged in|charging|on charge|on the charger|on mains|on battery] <or not>
 panel.power	may	[charger|charging cable|power cable|power cord] [in|on|plugged in|connected] (<or not>)
 panel.power	may	[charger|charging cable|power cable|power cord] in or out
-panel.power	may	is (the|my) [charger|charging cable|power cable|power cord|cable] (still|even) [in|plugged in|connected] (<or not>|properly|yet)
+panel.power	may	is (the|my) [charger|charging cable|power cable|power cord|cable] (still|even) [in|plugged in|connected] (<or not>|yet)
 panel.power	may	(running) [on battery|on mains|on the charger|plugged in|charging] or [plugged in|on battery|on mains|on the charger|not|charging]
 panel.power	may	[will|can|does] [<this one>|the battery|it|my battery] [make it|last|get|hold] [through|until|till|to] (the|my|a) (end of) (the|my) <outing>
 panel.power	may	<this one> [plugged in|charging|on charge|on the charger] (<or not>)
@@ -2357,43 +2357,47 @@ panel.sound	may	<what-of> (the|my|this|that|all the) [sound|audio|music|it] [com
 panel.wifi	may	[is there|are there|do i have|do we have|have we got] <more-of> [<wf>|wifis|<wf> network|<wf> networks|network|networks|hotspot|hotspots|connection|connections] (here|around here|around|nearby|near me|in range|i can use|to use|to join|to connect to)
 panel.wifi	may	any [other|better|free|open] [<wf>|wifis|<wf> networks|<wf> network|networks|network|hotspots] (here|around here|around|nearby|near me|in range)
 panel.wifi	may	[am i|are we|is this|is it] (still|already|really|even) (on|using|connected to) (the|my|our) [hotspot|phone hotspot|phone's hotspot|mobile hotspot|guest wifi|guest network|home wifi|home network|work wifi|office wifi|school wifi] (or not|again)
-panel.wifi	may	(the|my|this) [<wf>|network|internet] is [connected|on|working|up] or [no|not|off|down]
 panel.screen	may	<spot> (the|a|that) <knob> [for|of] <my> [<screen>|brightness|screen size|second monitor]
 panel.screen	may	[what|how] [size|big|large|wide] is <my> [<screen>|other screen|second screen|external screen]
-# Makase does not look for updates itself. Omarchy does as its update starts, and asks first.
+# More ways to ask for updates, which the card in questions.tsv answers.
 this pc here	list	[this|it|me|my <computer>|the <computer>|this <computer>|the system|my system|this system|this thing|omarchy|this one]
 fresh	list	[new|pending|available|system|software|omarchy|newer|more]
 waits-there	list	[available|waiting|ready|ready to install|to install|to do|to run|pending|out|out there|today|now|right now|yet]
-update.system	may	[is there|are there|do i have|do we have|have i got|got|has it got|does it have] (already) (any|an|a|some) (<fresh>) [update|updates|upgrade|upgrades] (<waits-there>)
-update.system	may	[is there|are there|do i have|do we have|have i got|got] (already) (any|an|a|some) (<fresh>) [update|updates|upgrade|upgrades] (<waits-there>) [for|on] <this pc here> (<waits-there>)
-update.system	may	any (<fresh>) [update|updates|upgrade|upgrades] (<waits-there>)
-update.system	may	any (<fresh>) [update|updates|upgrade|upgrades] (<waits-there>) [for|on] <this pc here> (<waits-there>)
-update.system	may	(is there|are there|do i have|have i got|got) [something|anything|things] to [update|upgrade] (<waits-there>)
-update.system	may	(an|any|the) [update|updates] is there (any|some|one) (for) (<this pc here>)
-update.system	may	should i (do an|do the|run the|run an|install the|install an) [update|upgrade|updates] (now|today|again)
-update.system	may	[does|do] [<this pc here>|i|we] (still) need (to) (get|have|do|run|install) (an|any|some|the|a|new) [update|updates|updating|upgrade] (anything|something|now|again|today)
-update.system	may	[is|are] [<this pc here>|everything|it all|omarchy] (all|still|fully|completely|really) [up to date|up-to-date|updated|out of date|outdated] (or not|now|yet|still)
-update.system	may	[am i|are we|is this|is it] (still|really) (running|using|on) the [latest|newest|most recent] (version|release|one|omarchy|version of omarchy|omarchy version)
-update.system	may	is there (already) a [newer|new|later|more recent] [version|release|omarchy] (of this|of omarchy|of the system) (out|available|for this|for me|yet|already)
-update.system	may	[see|check|look|find out|tell me] [if|whether] [there is|there's|there are|theres|i have|it has|i need|it needs] (any|an|a|some) (<fresh>) [update|updates] (<waits-there>) (for) (<this pc here>)
-# What the machine is and how long it has been running, Omarchy tells in a window of its own.
-innards	list	[processor|cpu|graphics card|gpu|video card|graphics|chip|hardware|specs|kernel|specifications]
+ask.updates	may	[is there|are there|do i have|do we have|have i got|got|has it got|does it have] (already) (any|an|a|some) (<fresh>) [update|updates|upgrade|upgrades] (<waits-there>)
+ask.updates	may	[is there|are there|do i have|do we have|have i got|got] (already) (any|an|a|some) (<fresh>) [update|updates|upgrade|upgrades] (<waits-there>) [for|on] <this pc here> (<waits-there>)
+ask.updates	may	any (<fresh>) [update|updates|upgrade|upgrades] (<waits-there>)
+ask.updates	may	any (<fresh>) [update|updates|upgrade|upgrades] (<waits-there>) [for|on] <this pc here> (<waits-there>)
+ask.updates	may	(is there|are there|do i have|have i got|got) [something|anything|things] to [update|upgrade] (<waits-there>)
+ask.updates	may	(an|any|the) [update|updates] is there (any|some|one) (for) (<this pc here>)
+ask.updates	may	should i (do an|do the|run the|run an|install the|install an) [update|upgrade|updates] (now|today|again)
+ask.updates	may	[does|do] [<this pc here>|i|we] (still) need (to) (get|have|do|run|install) (an|any|some|the|a|new) [update|updates|updating|upgrade] (anything|something|now|again|today)
+ask.updates	may	[is|are] [<this pc here>|everything|it all|omarchy] (all|still|fully|completely|really) [up to date|up-to-date|updated|out of date|outdated] (or not|now|yet|still)
+ask.updates	may	[am i|are we|is this|is it] (still|really) (running|using|on) the [latest|newest|most recent] (version|release|one|omarchy|version of omarchy|omarchy version)
+ask.updates	may	is there (already) a [newer|new|later|more recent] [version|release|omarchy] (of this|of omarchy|of the system) (out|available|for this|for me|yet|already)
+ask.updates	may	[see|check|look|find out|tell me] [if|whether] [there is|there's|there are|theres|i have|it has|i need|it needs] (any|an|a|some) (<fresh>) [update|updates] (<waits-there>) (for) (<this pc here>)
+# What the machine is, and how long it has been running.
 about.show	say	<show> (the|me the) [system info|system information|hardware info|computer info|about window|about page|about screen]
 about.show	say	<open> the [about window|about page|about screen|system info|system information]
-about.show	may	[about this computer|about this laptop|about this pc|about this machine|system info|system information|computer specs|system specs|hardware info|neofetch|fastfetch]
+about.show	may	[about this computer|about this laptop|about this pc|about this machine|system info|system information|hardware info|neofetch|fastfetch]
 about.show	may	how old is [this|my|the] [<computer>|system|thing|installation|install]
-about.show	may	(tell me|show me) [what|what kind of|what sort of|which|what type of] [<computer>|hardware|machine] [is this|do i have|have i got|am i on|am i using|this is|i have] (here)
-about.show	may	(tell me|show me) [what|which|what kind of] <innards> [is in here|is in this|is in this thing|is in this <computer>|do i have|have i got|does this have|does this thing have|does it have|does this <computer> have|is this|am i running|i have|this has]
-about.show	may	(tell me|show me) [what are|what's|what is|show|show me|what kind of] (the|my) <innards> [of|in|on|for] [this|my|the] (<computer>|thing|system) (again)
-about.show	may	(tell me|show me) [what are|show|show me|check] (the|my) [specs|specifications|hardware] (again)
-about.show	may	how long (already) [has|is|have] (this|my|the|it) (<computer>|thing|system) (been) (already) [on|running|up|switched on|turned on|awake] (for|now|already|without a restart)
-about.show	may	when did i last [restart|reboot|turn this off|switch this off|shut this down|shut down] (this|my|the|it) (<computer>|thing)
-about.show	may	when was <this pc here> last [restarted|rebooted|turned off|switched off|shut down]
-about.show	may	what is the uptime
-about.show	may	how [much|long is the] uptime
-about.show	may	how [long|many days|many hours] (is it|has it been) since (the|my) last [restart|reboot|shutdown|boot]
-about.show	may	how many [days|hours|weeks] has <this pc here> been [on|running|up|switched on]
-about.show	may	[uptime|my uptime]
+ask.model	may	(tell me|show me) [what|what kind of|what sort of|which|what type of] [<computer>|machine] [is this|do i have|have i got|am i on|am i using|this is|i have] (here)
+ask.processor	may	(tell me|show me) [what|which|what kind of] [processor|cpu|chip] [is in here|is in this|is in this thing|is in this <computer>|do i have|have i got|does this have|does this thing have|does it have|does this <computer> have|is this|am i running|i have|this has]
+ask.graphics	may	(tell me|show me) [what|which|what kind of] [graphics card|gpu|video card|graphics] [is in here|is in this|is in this thing|is in this <computer>|do i have|have i got|does this have|does this thing have|does it have|does this <computer> have|is this|am i running|i have|this has]
+ask.kernel	may	(tell me|show me) [what|which|what kind of] kernel [is in here|is in this|is in this thing|is in this <computer>|do i have|have i got|does this have|does this thing have|does it have|does this <computer> have|is this|am i running|i have|this has]
+ask.parts	may	(tell me|show me) [what|which|what kind of] [hardware|specs|specifications] [is in here|is in this|is in this thing|is in this <computer>|do i have|have i got|does this have|does this thing have|does it have|does this <computer> have|is this|am i running|i have|this has]
+ask.processor	may	(tell me|show me) [what are|what's|what is|show|show me|what kind of] (the|my) [processor|cpu|chip] [of|in|on|for] [this|my|the] (<computer>|thing|system) (again)
+ask.graphics	may	(tell me|show me) [what are|what's|what is|show|show me|what kind of] (the|my) [graphics card|gpu|video card|graphics] [of|in|on|for] [this|my|the] (<computer>|thing|system) (again)
+ask.kernel	may	(tell me|show me) [what are|what's|what is|show|show me|what kind of] (the|my) kernel [of|in|on|for] [this|my|the] (<computer>|thing|system) (again)
+ask.parts	may	(tell me|show me) [what are|what's|what is|show|show me|what kind of] (the|my) [hardware|specs|specifications] [of|in|on|for] [this|my|the] (<computer>|thing|system) (again)
+ask.parts	may	(tell me|show me) [what are|show|show me|check] (the|my) [specs|specifications|hardware] (again)
+ask.uptime	may	how long (already) [has|is|have] (this|my|the|it) (<computer>|thing|system) (been) (already) [on|running|up|switched on|turned on|awake] (for|now|already|without a restart)
+ask.uptime	may	when did i last [restart|reboot|turn this off|switch this off|shut this down|shut down] (this|my|the|it) (<computer>|thing)
+ask.uptime	may	when was <this pc here> last [restarted|rebooted|turned off|switched off|shut down]
+ask.uptime	may	what is the uptime
+ask.uptime	may	how [much|long is the] uptime
+ask.uptime	may	how [long|many days|many hours] (is it|has it been) since (the|my) last [restart|reboot|shutdown|boot]
+ask.uptime	may	how many [days|hours|weeks] has <this pc here> been [on|running|up|switched on]
+ask.uptime	may	[uptime|my uptime]
 # Every key with what it does.
 keys.show	may	(where can i|where do i|where could i|can i|how can i|i want to|i need to|let me|show me where i can) (see|find|look up|check|find out|know) [which|what] [key|keys|button|buttons|shortcuts] [do|does] [what|which|what on here|what here|what thing]
 keys.show	may	[show me|tell me|show] [which|what] [key|keys|button|buttons|shortcuts] [do|does] what (here|on here)

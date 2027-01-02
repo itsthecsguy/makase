@@ -748,10 +748,10 @@ pub mod tests {
             assert_eq!(for_the_web(not), None, "{not}");
         }
         let (kit, mut rows) = (kit(RECORDS, "{}"), rows());
-        let found = rows.find("what is 27.5 inch in mm?", ROWS, &kit.here());
+        let found = rows.find("who won the 27.5 inch race?", ROWS, &kit.here());
         assert_eq!(
             (found[0].card.as_deref(), found[0].title.as_str()),
-            (Some(SEARCHES), "Search the web for what is 27.5 inch in mm")
+            (Some(SEARCHES), "Search the web for who won the 27.5 inch race")
         );
     }
 }

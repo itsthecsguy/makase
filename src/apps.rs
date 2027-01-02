@@ -1985,6 +1985,13 @@ pub fn is_kept(words: &[&str]) -> bool {
     ];
     let small: Vec<String> = words.iter().map(|word| word.to_lowercase()).collect();
     let small: Vec<&str> = small.iter().map(String::as_str).collect();
+    // "The essay on the right" says where a window goes.
+    if small
+        .windows(3)
+        .any(|three| three[0] == "on" && ["the", "my"].contains(&three[1]) && ["left", "right", "side"].contains(&three[2]))
+    {
+        return false;
+    }
     // "Budget.xlsx" and "holiday plan.docx".
     const ENDINGS: &[&str] = &[
         "pdf", "doc", "docx", "odt", "rtf", "txt", "md", "xls", "xlsx", "ods", "csv", "ppt", "pptx", "odp", "epub", "zip", "jpg", "jpeg", "png", "mp3", "wav", "mp4", "mkv",
@@ -2000,14 +2007,6 @@ pub fn is_kept(words: &[&str]) -> bool {
         ["all", "of", ref rest @ ..] | ["all", ref rest @ ..] => rest,
         _ => &small[..],
     };
-    // "Report.pdf" says what it is by itself.
-    const ENDS: &[&str] = &[
-        ".pdf", ".doc", ".docx", ".odt", ".xls", ".xlsx", ".ods", ".csv", ".ppt", ".pptx", ".txt", ".md", ".zip", ".png", ".jpg", ".jpeg", ".mp3", ".wav", ".mp4", ".mkv",
-    ];
-    let is_file = |word: &str| ENDS.iter().any(|end| word.len() > end.len() && word.ends_with(end));
-    if matches!(small, [file] | ["the" | "my" | "that", file] | ["the" | "my" | "that", "file", file] if is_file(file)) {
-        return true;
-    }
     // "Open homework" needs no "my".
     if matches!(small, [only] if ["homework", "cv", "resume", "thesis", "essay", "payslip", "payslips", "timesheet"].contains(only)) {
         return true;

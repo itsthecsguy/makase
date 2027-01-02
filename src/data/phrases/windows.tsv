@@ -493,6 +493,7 @@ ws.last	may	(back to) where i was before
 ws.last	may	<go> back to the other <workspace>
 ws.last	may	back to where i (just) was
 ws.last	say	<go> back to the <workspace> where i (just) was (before)
+ws.last	say	<go> back to the <workspace> where i was [just now|a second ago|a moment ago|a minute ago|earlier]
 ws.last	say	[go|switch|jump|take me|bring me] back to [where i was|where i came from|the workspace i had before|the workspace before]
 ws.last	may	[go] back to (my|the) (old|other|earlier) <workspace>
 ws.last	say	[go|switch|jump|take me] [back|back to] (the|my) [<workspace> i was just on|<workspace> i just left|last <workspace> i was on|<workspace> i used before]
@@ -1526,6 +1527,6 @@ window.stacked	may	[stacked|stack them|stack the windows]
 focus.app	may	get <my> {app} <win> back up (again)
 focus.app	may	[where is|where's|find|show me|go to] the window with my {app} (in it|on it)
 app.here	may	[put|have|place] [<it>|<window>] next to <my> {app} <win>
-screen.apart	may	[stop|quit] [showing|sharing|mirroring|putting] (my|the|this) [screen|laptop|laptop screen|picture] on <beamers>
+screen.extend	may	[stop|quit] [showing|sharing|mirroring|putting] (my|the|this) [screen|laptop|laptop screen|picture] on <beamers>
 screen.mirror	may	(the) same [picture|image|screen|thing] on <beamers>
 window.close	may	get <w> [away|gone] for good

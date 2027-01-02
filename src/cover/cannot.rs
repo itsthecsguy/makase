@@ -306,7 +306,9 @@ impl Words<'_> {
                 && (is_one(next, "do does did") || is_one(next, "will should is are was were") && !self.order_behind(at))
         };
         // "Remind me when it's 5" says at what time.
-        let is_hour = next == "its" && after.starts_with(|c: char| c.is_ascii_digit());
+        let hour = if next == "it" && after == "is" { self.at(at + 3) } else { after };
+        let rings = self.has("remind tell warn ping wake alert nudge notify alarm");
+        let is_hour = rings && ["its", "it"].contains(&next) && hour.starts_with(|c: char| c.is_ascii_digit());
         if is_hour || is_there() || is_limit() || is_which() || asks_when() {
             return false;
         }
@@ -1438,8 +1440,9 @@ pub fn outweighs(why: &str, card: &str, is_guess: bool) -> bool {
     if why == NO_SEARCH {
         return card == "open.search";
     }
+    // "Free disk space" asks how much there is.
     if why == CLEANS || why == SOME_WINDOWS {
-        return true;
+        return !card.starts_with("ask.");
     }
     // "Find out when the shop opens" waits for nothing.
     let asks_when = why == WAITS && card == "open.search";

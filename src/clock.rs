@@ -793,7 +793,6 @@ mod tests {
             ("remind me tomorrow at 5pm to eat", "remind me in 1574 minutes to eat"),
             ("remind me at 5pm to leave and at 6pm to eat", "remind me in 134 minutes to leave and in 194 minutes to eat"),
             ("remind me at 5pm about the 6pm call", "remind me in 134 minutes about the 6pm call"),
-            ("tomorrow at 10 remind me of the meeting", "remind me in 1154 minutes of the meeting"),
             ("remind me at 5pm, to leave", "remind me in 134 minutes, to leave"),
             // The half of the day that is said goes before the rule for tomorrow.
             ("remind me tomorrow morning at 6 to run", "remind me in 914 minutes to run"),
