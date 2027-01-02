@@ -21,6 +21,7 @@ use crate::look;
 use crate::media::clean;
 use crate::outside;
 use crate::request::{is_near, is_no_word, is_slip};
+use crate::screen;
 use crate::settings;
 use crate::slot::Took;
 use crate::switch::{flag, Switch};
@@ -2568,7 +2569,11 @@ impl Desktop<'_> {
                     let (name, wide, high) = (monitor["name"].as_str()?, monitor["width"].as_u64()?, monitor["height"].as_u64()?);
                     Some(format!("{name} is {wide} by {high} at {} Hz", monitor["refreshRate"].as_f64()?.round()))
                 };
-                let all: Vec<String> = monitors.as_array()?.iter().filter_map(one).collect();
+                let mut all: Vec<String> = monitors.as_array()?.iter().filter_map(one).collect();
+                // The short list leaves out a screen that shows what another one does.
+                let more = self.json("hyprctl", "monitors all -j").unwrap_or_default();
+                let more = more.as_array().into_iter().flatten().filter(|one| screen::is_mirrored(one));
+                all.extend(more.filter_map(|one| Some(format!("{} shows the same picture", one["name"].as_str()?))));
                 match all.len() {
                     0 => return None,
                     1 => format!("{}.", all[0]),
@@ -2892,6 +2897,21 @@ mod tests {
         assert_eq!(reply("is there space for the holiday photos"), None);
         assert_eq!(reply("battery ok for a 2 hour movie?").as_deref(), Some("The battery is at 82%, with 4h 10m left."));
         assert_eq!(reply("is the beamer connected").as_deref(), Some("eDP-1 is 2880 by 1800 at 120 Hz. No other screen is on."));
+    }
+
+    #[test]
+    fn a_screen_that_shows_the_same_is_on_too() {
+        let (sys, paths, lists) = desktop();
+        let all = r#"[{"name":"eDP-1","mirrorOf":"none"},{"name":"DP-1","mirrorOf":"0"},{"name":"DP-2","mirrorOf":"0","disabled":true}]"#;
+        sys.reply("hyprctl monitors all -j", all);
+        let desktop = Desktop {
+            sys: &sys,
+            paths: &paths,
+            lists: &lists,
+        };
+        let told = desktop.tells(Resolution).unwrap();
+        assert_eq!(told, "2 screens are on: eDP-1 is 2880 by 1800 at 120 Hz, and DP-1 shows the same picture.");
+        assert_eq!(as_far_as("is the projector connected", Resolution, &told), told);
     }
 
     #[test]

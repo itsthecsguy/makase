@@ -13,7 +13,7 @@ use crate::gist;
 use crate::grammar::Lists;
 use crate::guard;
 use crate::hints::{close_edge, open_edge};
-use crate::hypr;
+use crate::hypr::{self, Window};
 use crate::lists::{self, Sources};
 use crate::opening;
 use crate::pair;
@@ -2643,6 +2643,16 @@ fn opened(phrases: &[Phrase], request: &str, here: &Here) -> Option<Reading> {
     })
 }
 
+const BESIDE: &str = "put these windows side by side";
+
+/// The two windows, if they are the only ones that share the room here.
+fn alone_here<'a>(windows: &'a [Option<Window>; 2], here: &Here) -> Option<[&'a Window; 2]> {
+    let [Some(a), Some(b)] = windows else { return None };
+    let all = hypr::windows(here.sys).ok()?;
+    let tiled = all.iter().filter(|window| window.workspace == a.workspace && !window.floating).count();
+    (tiled == 2 && a.id != b.id && !a.floating && !b.floating && a.full + b.full == 0).then_some([a, b])
+}
+
 /// Two things that should stand beside each other. Two apps that are both open come
 /// to this workspace, and everything else is opened from left to right.
 fn side_by_side(phrases: &[Phrase], request: &str, here: &Here) -> Option<Reading> {
@@ -2655,29 +2665,42 @@ fn side_by_side(phrases: &[Phrase], request: &str, here: &Here) -> Option<Readin
             _ => None,
         })
     };
-    // The workspace of its window, if it has one. "Browser" is an app here too.
-    let place = |name: &str| match held(phrases, &format!("bring {name} here"), here, Kind::May) {
+    // Its window, if it has one. "Browser" is an app here too.
+    let window = |name: &str| match held(phrases, &format!("bring {name} here"), here, Kind::May) {
         Read::One(reading) if reading.card.is_some_and(|card| card.id == "app.here") => {
             let window = apps::window_of(&reading.values.first()?.id, here.sys, here.paths).ok()?;
-            window.ok().map(|window| window.workspace)
+            window.ok()
         }
         _ => None,
     };
     let now = hypr::workspace(here.sys).ok();
     let (one, other) = (order(&left)?, order(&right)?);
-    let places = [place(&left), place(&right)];
+    let windows = [window(&left), window(&right)];
+    let places = windows.each_ref().map(|window| window.as_ref().map(|window| window.workspace));
     if on_screens && places.iter().any(Option::is_none) {
         return None;
     }
     let orders: Vec<String> = if on_screens {
         vec![format!("move {left} to the left screen"), format!("move {right} to the right screen")]
     } else if places[0].is_some() && places.iter().all(|place| *place == now) {
-        vec![format!("move {left} to the left"), format!("move {right} to the right")]
-    } else if places.iter().all(Option::is_some) {
-        let all = [(&left, places[0]), (&right, places[1])];
-        all.into_iter().filter(|(_, place)| *place != now).map(|(name, _)| format!("bring {name} here")).collect()
+        let to_the_left = format!("move {left} to the left");
+        match alone_here(&windows, here) {
+            // Omarchy turns the one above into the one on the left.
+            Some([a, b]) if a.at[0] == b.at[0] && a.at[1] < b.at[1] => vec![BESIDE.into()],
+            Some([a, b]) if a.at[0] == b.at[0] => vec![BESIDE.into(), to_the_left],
+            // The other one takes the place that this one leaves.
+            Some(_) => vec![to_the_left],
+            None => vec![to_the_left, format!("move {right} to the right")],
+        }
     } else {
-        vec![one, other]
+        // One that is open comes here, and no second window of it opens.
+        let all = [(&left, places[0], one), (&right, places[1], other)];
+        let order = |(name, place, open): (&String, Option<i64>, String)| match place {
+            None => Some(open),
+            Some(_) if place == now => None,
+            Some(_) => Some(format!("bring {name} here")),
+        };
+        all.into_iter().filter_map(order).collect()
     };
     let reading = match &orders[..] {
         [only] => part_read(phrases, only, here),
@@ -7973,6 +7996,52 @@ open.search	may	look for {text}
             ("don't put firefox and the terminal side by side", "no"),
             ("bar on the left and dock on the right", "Move the bar to the left\nMove the dock to the right"),
         ]);
+    }
+
+    #[test]
+    fn two_open_apps_go_side_by_side_from_where_they_are() {
+        let mut kit = Kit::new();
+        let dir = &kit.paths.app_dirs[0];
+        std::fs::create_dir_all(dir).unwrap();
+        for name in ["Painter", "Catcher"] {
+            let file = format!("[Desktop Entry]\nType=Application\nName={name}\nExec={}\n", name.to_lowercase());
+            std::fs::write(dir.join(format!("{}.desktop", name.to_lowercase())), file).unwrap();
+        }
+        kit.apps = Shelf::read(&kit.paths);
+        let window = |name: &str, at: [i64; 2], workspace: i64| {
+            json!({ "address": format!("0x{}", name.len() + at[0] as usize + at[1] as usize), "pid": 7, "class": name, "title": name, "workspace": { "id": workspace, "name": workspace.to_string() },
+                "at": at, "size": [600, 300], "floating": false, "fullscreen": 0, "tags": [] })
+        };
+        let (c, p) = ("catcher", "painter");
+        const BOTH: &str = "Put the windows here side by side";
+        const LEFT: &str = "Swap Catcher with the window on the left";
+        for (windows, now, wanted) in [
+            // One above the other.
+            (vec![window(c, [10, 40], 1), window(p, [10, 400], 1)], 1, BOTH.to_string()),
+            (vec![window(p, [10, 40], 1), window(c, [10, 400], 1)], 1, format!("{BOTH}\n{LEFT}")),
+            // Beside each other, and the other way around.
+            (vec![window(p, [10, 40], 1), window(c, [700, 40], 1)], 1, LEFT.to_string()),
+            (
+                vec![window(p, [10, 40], 1), window(c, [700, 40], 1), window("foot", [700, 400], 1)],
+                1,
+                format!("{LEFT}\nSwap Painter with the window on the right"),
+            ),
+            // One is open, and no second window of it opens.
+            (vec![window(p, [10, 40], 1)], 3, "Bring Painter to this workspace\nOpen Catcher".to_string()),
+            (vec![window(c, [10, 40], 1)], 3, "Bring Catcher to this workspace\nOpen Painter".to_string()),
+            (vec![window(p, [10, 40], 3)], 3, "Open Catcher".to_string()),
+            (vec![window(p, [10, 40], 1), window(c, [10, 40], 3)], 3, "Bring Painter to this workspace".to_string()),
+            (vec![], 3, "Open Catcher\nOpen Painter".to_string()),
+        ] {
+            kit.sys.reply("hypr j/clients", &serde_json::to_string(&windows).unwrap());
+            kit.sys.reply("hypr j/activeworkspace", &format!("{{\"id\":{now},\"name\":\"{now}\"}}"));
+            for request in ["catcher on the left and painter on the right", "put catcher and painter side by side"] {
+                let Read::One(reading) = read(request, &kit.here()) else {
+                    panic!("{request} {windows:?}")
+                };
+                assert_eq!(reading.title, wanted, "{request} {windows:?}");
+            }
+        }
     }
 
     #[test]

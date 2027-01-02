@@ -334,6 +334,15 @@ pub fn is_half(action: &Action) -> bool {
 /// turns these around without a look at how it was, so a second "turn on
 /// Bluetooth" would leave it off after an undo. `None` also when nobody can say.
 fn already(argv: &[String], sys: &dyn System) -> Option<&'static str> {
+    if let ["hyprland", "monitor", "internal", "mirror", to] = argv.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        return screen::why_no_mirror(to, sys);
+    }
+    if let ["hyprland", "monitor", "scaling", to] = argv.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        let now = || sys.ask("omarchy", &argv[..3]).ok().filter(|out| out.ok)?.stdout.trim().parse::<f64>().ok();
+        if to.parse::<f64>().is_ok_and(|to| now() == Some(to)) {
+            return Some("The screen has that scale already");
+        }
+    }
     let stays_awake = || {
         let out = sys.ask("omarchy", &words(&["toggle", "idle", "status"])).ok().filter(|out| out.ok)?;
         serde_json::from_str::<serde_json::Value>(&out.stdout).ok()?["enabled"].as_bool()
@@ -713,9 +722,57 @@ mod tests {
         sys.reply("omarchy hyprland monitor scaling", "1\n");
         sys.reply("omarchy bar background", "none\n");
         assert_eq!(said("hyprland monitor scaling down"), "Everything is as small as it gets already.");
+        assert_eq!(said("hyprland monitor scaling 1"), "The screen has that scale already.");
+        assert_eq!(said("hyprland monitor scaling 1.25"), "omarchy hyprland monitor scaling 1.25");
         assert_eq!(said("bar background none"), "The bar is see-through already.");
         // Bluetooth is never said to be off already, as an adapter that is slow looks the same.
         assert_eq!(said("bluetooth power off"), "omarchy bluetooth power off");
+        for (to, flag, screens, says) in [
+            ("on", false, r#"[{"name":"eDP-1"}]"#, "No other screen is connected"),
+            ("on", false, r#"[{"name":"DP-1"},{"name":"HDMI-A-1"}]"#, "Omarchy can only mirror the built-in screen"),
+            ("on", false, r#"[{"name":"DP-1"}]"#, "Omarchy can only mirror the built-in screen"),
+            ("on", false, r#"[{"name":"DP-1","disabled":true},{"name":"eDP-1"}]"#, "The other screen is off"),
+            ("on", false, r#"[{"name":"DP-1","mirrorOf":"none"},{"name":"eDP-1","mirrorOf":"none"}]"#, "omarchy hyprland"),
+            (
+                "on",
+                true,
+                r#"[{"name":"DP-1","mirrorOf":"0"},{"name":"eDP-1","mirrorOf":"none"}]"#,
+                "Mirroring is on already",
+            ),
+            (
+                "on",
+                true,
+                r#"[{"name":"DP-1","mirrorOf":"0"},{"name":"DP-2"},{"name":"eDP-1"}]"#,
+                "Mirroring is on already",
+            ),
+            // Nobody knows, so Omarchy is asked.
+            ("on", false, "", "omarchy hyprland"),
+            ("off", true, r#"[{"name":"DP-1","mirrorOf":"0"},{"name":"eDP-1","mirrorOf":"none"}]"#, "omarchy hyprland"),
+            (
+                "off",
+                false,
+                r#"[{"name":"DP-1","mirrorOf":"none"},{"name":"eDP-1","mirrorOf":"none"}]"#,
+                "Mirroring is off already",
+            ),
+            (
+                "off",
+                false,
+                r#"[{"name":"DP-1","mirrorOf":"1"},{"name":"DP-2"}]"#,
+                "Omarchy did not turn this mirroring on",
+            ),
+        ] {
+            let sys = FakeSystem::default();
+            let line = "omarchy hyprland toggle enabled internal-monitor-mirror";
+            if flag {
+                sys.reply(line, "");
+            } else {
+                sys.fail(line, "");
+            }
+            sys.reply("hypr j/monitors all", screens);
+            let argv = words(&["hyprland", "monitor", "internal", "mirror", to]);
+            let said = already(&argv, &sys).unwrap_or("omarchy hyprland");
+            assert!(said.starts_with(says), "{to} {screens}: {said}");
+        }
         // That panel closes itself at once on a computer without a battery.
         assert_eq!(said("shell shell toggle omarchy.power"), "omarchy shell shell toggle omarchy.power");
         sys.no_battery.set(true);

@@ -16,7 +16,9 @@ use crate::deed::{Deed, Done, Planned, Told};
 use crate::hypr::WindowId;
 use crate::journal::{self, Back};
 use crate::media::clean;
+use crate::policy;
 use crate::slot::Took;
+use crate::switch;
 use crate::system::{wait, words, Paths, System};
 use crate::{files, lua};
 use serde::{Deserialize, Serialize};
@@ -131,6 +133,40 @@ fn screens(sys: &dyn System) -> Result<Vec<Screen>, String> {
     let all: Vec<Json> = serde_json::from_str(&said).map_err(|_| silent(()))?;
     let alone = |one: &&Json| one["mirrorOf"].as_str().is_none_or(|of| of == "none");
     Ok(all.iter().filter(alone).filter_map(screen).collect())
+}
+
+/// Why Omarchy's command for mirroring would change nothing. It shows the screen
+/// of the laptop on the others. When it cannot, it says so only in a notification
+/// and ends as a failure. `None` when it has something to do, or nobody can say.
+pub fn why_no_mirror(to: &str, sys: &dyn System) -> Option<&'static str> {
+    let is_on = || switch::flag(sys, &["hyprland", "toggle", "enabled", policy::MIRRORED]);
+    let said = sys.hypr("j/monitors all").unwrap_or_default();
+    let all: Vec<Json> = serde_json::from_str(&said).unwrap_or_default();
+    let is_own = |one: &&Json| {
+        ["eDP-", "LVDS-", "DSI-"]
+            .iter()
+            .any(|start| one["name"].as_str().is_some_and(|name| name.starts_with(start)))
+    };
+    let (own, others): (Vec<&Json>, Vec<&Json>) = all.iter().partition(is_own);
+    let lit = others.iter().filter(|one| one["disabled"] != true).count();
+    let mirrored = others.iter().filter(|one| is_mirrored(one)).count();
+    match to {
+        "on" if all.is_empty() => None,
+        "on" if own.is_empty() => Some("Omarchy can only mirror the built-in screen of a laptop, and this computer has none"),
+        "on" if others.is_empty() => Some("No other screen is connected, so there is nothing to mirror to"),
+        "on" if lit == 0 => Some("The other screen is off, so there is nothing to mirror to"),
+        // On Omarchy 4.5 only one of the others is mirrored to.
+        "on" if mirrored == lit || mirrored > 0 && is_on() == Some(true) => Some("Mirroring is on already"),
+        "off" if is_on()? => None,
+        "off" if mirrored > 0 => Some("Omarchy did not turn this mirroring on, so Makase cannot turn it off"),
+        "off" => Some("Mirroring is off already"),
+        _ => None,
+    }
+}
+
+/// True for a screen that shows what another one does.
+pub fn is_mirrored(one: &Json) -> bool {
+    one["disabled"] != true && one["mirrorOf"].as_str().is_some_and(|of| of != "none")
 }
 
 fn screen(from: &Json) -> Option<Screen> {
@@ -473,6 +509,11 @@ pub fn output(words: &[&str], sys: &dyn System) -> Took {
     let mut fit: Vec<&Sink> = all.iter().filter(|sink| asked.iter().all(|word| sink.is(word))).collect();
     if let Some(one) = fit.iter().find(|sink| sink.says.to_lowercase() == text) {
         fit = vec![one];
+    }
+    // A box on USB seldom says that it is a speaker. The plug tells which one it is.
+    let plugs: Vec<&str> = asked.iter().filter(|word| !ALOUD.contains(word)).copied().collect();
+    if fit.is_empty() && has(ALOUD) && !plugs.is_empty() && plugs.iter().all(|word| PLUGS.contains(word)) {
+        fit = all.iter().filter(|sink| !sink.is("headphones") && plugs.iter().all(|word| sink.is(word))).collect();
     }
     let value = |sink: &&Sink| Value {
         id: sink.name.clone(),
@@ -2361,6 +2402,11 @@ mod tests {
             ("built-in speakers", INSIDE),
             ("the built in speakers", INSIDE),
             ("to hdmi", HDMI),
+            // These are headphones.
+            (
+                "the bluetooth speakers",
+                "No sound output is called that. The outputs here are Built-in Audio Analog Stereo, GPU HDMI and Sony WH-1000XM4.",
+            ),
             ("on the tv", HDMI),
             ("the tv for sound", HDMI),
             // Without a word about sound these are a screen and a computer.
@@ -2459,6 +2505,27 @@ mod tests {
             "The microphone in use is not Yeti Stereo Microphone."
         );
         assert_eq!(planned("sound.input", "gone", &desk, &paths), Err("That microphone is gone.".into()));
+    }
+
+    #[test]
+    fn speakers_go_by_their_plug_when_they_do_not_say_what_they_are() {
+        let sys = crate::system::fake::FakeSystem::default();
+        let sink = |name: &str, says: &str| a_sink(1, name, says, json!({ "ports": [], "active_port": null, "properties": {} }));
+        let all = [
+            sink("alsa_output.in", "Built-in Audio Analog Stereo"),
+            sink("alsa_output.usb", "QEMU USB Audio Analog Stereo"),
+        ];
+        sys.reply("env LC_ALL=C pactl -f json list sinks", &json!(all).to_string());
+        for (words, is) in [
+            ("the usb speakers", "=alsa_output.usb"),
+            ("usb speaker", "=alsa_output.usb"),
+            (
+                "the kitchen speakers",
+                "No sound output is called that. The outputs here are Built-in Audio Analog Stereo and QEMU USB Audio Analog Stereo.",
+            ),
+        ] {
+            assert_eq!(took(output(&split(words), &sys)), is, "{words}");
+        }
     }
 
     #[test]

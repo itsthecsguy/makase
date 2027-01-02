@@ -195,6 +195,18 @@ fn revert_old_words(rule: &Rule, argv: &[String], modern: &dyn Fn(&[String]) -> 
                 None => Undo::None,
             }
         }
+        // When it was that way before, there is nothing to take back.
+        Revert::Flag { flag, there, gone } => match switch::flag(sys, &["hyprland", "toggle", "enabled", flag]) {
+            Some(is_there) => {
+                let had = if is_there { there } else { gone };
+                if argv.last().is_some_and(|asked| asked == had) {
+                    Undo::None
+                } else {
+                    with_value(had)
+                }
+            }
+            None => Undo::None,
+        },
         Revert::ProbeSelf => match omarchy(sys, &modern(&prefix)) {
             Ok(out) => back_value(out.trim()).map_or(Undo::None, |value| with_value(&value)),
             Err(_) => Undo::None,
@@ -2260,6 +2272,36 @@ mod tests {
         apply(&plan_for("a4", cmd("toggle animations off"), &sys), &sys, &paths).unwrap();
         undo(&sys, &paths).unwrap();
         assert!(sys.ran("omarchy toggle animations on"));
+    }
+
+    #[test]
+    fn a_screen_goes_back_to_what_it_was_and_not_to_the_opposite() {
+        const FLAG: &str = "omarchy hyprland toggle enabled internal-monitor-";
+        for (line, flag, is_there, back) in [
+            ("mirror on", "mirror", Some(false), Some("mirror off")),
+            ("mirror off", "mirror", Some(true), Some("mirror on")),
+            ("mirror toggle", "mirror", Some(true), Some("mirror on")),
+            ("mirror off", "mirror", Some(false), None),
+            ("mirror on", "mirror", Some(true), None),
+            ("off", "disable", Some(false), Some("on")),
+            ("on", "disable", Some(true), Some("off")),
+            ("on", "disable", Some(false), None),
+            // Nobody says how it was.
+            ("mirror off", "mirror", None, None),
+        ] {
+            let (sys, paths) = (FakeSystem::default(), temp_paths());
+            let argv = words(&format!("hyprland monitor internal {line}").split(' ').collect::<Vec<_>>());
+            match is_there {
+                Some(true) => sys.reply(&format!("{FLAG}{flag}"), ""),
+                Some(false) => sys.fail(&format!("{FLAG}{flag}"), ""),
+                None => sys.reply(&format!("{FLAG}{flag}"), "what?"),
+            };
+            let undo = revert_for(policy::find(&argv).unwrap(), &argv, None, &sys, &paths);
+            let wanted = back.map_or(Undo::None, |back| Undo::Run {
+                argv: words(&format!("hyprland monitor internal {back}").split(' ').collect::<Vec<_>>()),
+            });
+            assert_eq!(undo, wanted, "{line} {is_there:?}");
+        }
     }
 
     #[test]
