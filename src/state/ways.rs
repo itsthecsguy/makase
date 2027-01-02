@@ -19,10 +19,19 @@ struct Way {
     /// What Omarchy calls the keys. The ones that are there are named. None for
     /// what is typed here.
     keys: &'static [&'static str],
+    /// The words that make it about something else, though they say nothing in
+    /// other entries. An app is not restarted with the system menu.
+    not: &'static str,
+}
+
+impl Way {
+    const fn not(self, not: &'static str) -> Way {
+        Way { not, ..self }
+    }
 }
 
 const fn way(needs: &'static str, with: &'static str, says: &'static str, keys: &'static [&'static str]) -> Way {
-    Way { needs, with, says, keys }
+    Way { needs, with, says, keys, not: "" }
 }
 
 /// Words that say nothing about what it is.
@@ -33,7 +42,7 @@ const IDLE: &str = "through a an the my this that these those some any to of in 
 
 /// The first that fits counts.
 const WAYS: &[Way] = &[
-    way("lock, locks", "screen leave before locked", "Lock the screen", &["Lock system"]),
+    way("lock, locks", "screen leave before locked", "Lock the screen", &["Lock system"]).not("app window keyboard"),
     way("copy paste", "text words selected selection", "", &["Universal copy", "Universal paste"]),
     way("copy", "text words selected selection copies", "", &["Universal copy"]),
     way("copies", "text words selected selection", "", &["Universal copy"]),
@@ -59,8 +68,8 @@ const WAYS: &[Way] = &[
         &["Full screen"],
     ),
     way(
-        "alt tab, another window, different window, between window, between app, another app, switch windows, switch window, switch apps, switch app, switch \
-         programs, switch program, change windows, cycle windows, next window, other window, switches windows, switches apps, toggle windows, toggle apps, \
+        "alt tab, to another window, to different window, between window, between app, to another app, switch windows, switch window, switch apps, switch app, switch \
+         programs, switch program, change windows, cycle windows, next window, to other window, switches windows, switches apps, toggle windows, toggle apps, \
          cycle apps, cycles windows, flip windows",
         "focus cursor",
         "",
@@ -89,7 +98,7 @@ const WAYS: &[Way] = &[
     ),
     way(
         "window workspace, window desktop, app workspace, window virtual desktop, windows workspaces, window workspaces, app desktop",
-        "move moves send throw put drag shift push virtual workspace workspaces desktops onto over next",
+        "move moves send throw put drag shift push switch virtual workspace workspaces desktops onto over next",
         "",
         &["Move window to workspace 1"],
     ),
@@ -116,7 +125,7 @@ const WAYS: &[Way] = &[
     ),
     way(
         "close window, close windows, close app, close apps, close program, quit app, quit program, exit app, exit program, quit application, close \
-         application, closes window, close something, close this, closes app, closes apps, closes windows, close tab",
+         application, closes window, close something, close this, closes app, closes apps, closes windows",
         "application active focused exit quit",
         "",
         &["Close window"],
@@ -133,7 +142,8 @@ const WAYS: &[Way] = &[
         "safely whole",
         "Restart is in the system menu",
         &["System menu"],
-    ),
+    )
+    .not("app window screen keyboard"),
     way(
         "shut down, shutdown, power off, turn thing off, turn off computer, turn off laptop, turn off pc, turn off machine, turn computer off, turn laptop off, \
          switch off computer, switch off laptop, turn pc off, switch computer off, switch laptop off, power down, turn off system, shuts down, turns off \
@@ -141,13 +151,15 @@ const WAYS: &[Way] = &[
         "safely down off",
         "Shut down is in the system menu",
         &["System menu"],
-    ),
+    )
+    .not("app window screen keyboard"),
     way(
         "log out, logout, sign out, log off, logoff, sign off, switch user, switch users, logs out",
         "user account session change",
         "Log out is in the system menu",
         &["System menu"],
-    ),
+    )
+    .not("app window"),
     way("power menu, system menu", "see show find", "", &["System menu"]),
     way("start menu, main menu, omarchy menu, menu", "see show find start main where", "", &["Omarchy menu"]),
     way(
@@ -229,13 +241,15 @@ const WAYS: &[Way] = &[
         "see find browse look search file files folder folders document documents explorer where show view manager",
         "",
         &["File manager"],
-    ),
+    )
+    .not("different another change"),
     way(
         "command line, terminal, console, shell, command prompt",
         "start launch launches emulator line find second two command",
         "",
         &["Terminal"],
-    ),
+    )
+    .not("different change"),
     way(
         "change theme, switch theme, change themes, switch themes, pick theme, choose theme, set theme, select theme, change colors, change colours, change \
          color scheme, theme picker, theme menu, changes theme",
@@ -316,7 +330,8 @@ const WAYS: &[Way] = &[
         "last change changes did made what take",
         "Type undo. That takes back the last change Makase made",
         &[],
-    ),
+    )
+    .not("app window"),
     way(
         "unminimize, unminimise, bring back minimize, restore minimize, get back minimize, minimized window, minimised window, restore window, bring back window, see minimize",
         "restore bring minimized minimised hidden unminimize unminimise see find show reopen",
@@ -413,6 +428,8 @@ fn has_all(said: &[String], entry: &str) -> bool {
 
 fn find(what: &str) -> Option<&'static Way> {
     let what = what.replace("fullscreen", "full screen").replace("shutdown", "shut down").replace("logout", "log out");
+    // That one is no keyboard, and "lock the keyboard" is about one.
+    let what = what.replace("keyboard shortcut", "shortcut").replace("keyboard key", "key");
     let said: Vec<String> = what
         .split([' ', '/', ',', '-'])
         .filter(|word| !word.is_empty())
@@ -420,6 +437,9 @@ fn find(what: &str) -> Option<&'static Way> {
         .collect();
     let in_list = |list: &str, word: &str| list.split_whitespace().any(|one| same(one) == word);
     let fits = |way: &&Way| {
+        if said.iter().any(|word| in_list(way.not, word)) {
+            return false;
+        }
         let named = |word: &str| way.needs.split(", ").any(|entry| has_all(&said, entry) && in_list(entry, word));
         way.needs.split(", ").any(|entry| has_all(&said, entry)) && said.iter().all(|word| in_list(IDLE, word) || in_list(way.with, word) || named(word))
     };
@@ -479,6 +499,7 @@ mod tests {
     fn what_people_call_a_thing_finds_its_key() {
         for (what, line) in [
             ("copy and paste", "Universal copy: SUPER + C. Universal paste: SUPER + V"),
+            ("keyboard shortcut to lock the screen", "Lock the screen: SUPER CTRL + L"),
             ("lock the screen", "Lock the screen: SUPER CTRL + L"),
             ("paste", "Universal paste: SUPER + V"),
             ("make a window full screen", "Full screen: SUPER + F"),
@@ -523,6 +544,15 @@ mod tests {
             "open firefox",
             "turn off notifications of slack",
             "put the computer to sleep",
+            "restart an app",
+            "log out of this app",
+            "shut down a program",
+            "power off the screen",
+            "lock the keyboard",
+            "undo in this app",
+            "open another window",
+            "get a different terminal",
+            "close a tab",
         ] {
             assert_eq!(known(what, KEYS), None, "{what}");
         }

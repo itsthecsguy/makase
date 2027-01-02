@@ -319,8 +319,13 @@ fn without_manners(text: &str) -> Option<String> {
         return None;
     }
     let words: Vec<&str> = rest.split(' ').collect();
-    // "Remind me what to buy" is a reminder.
-    if text.contains("remind me") && words[0] != "how" {
+    // "Remind me what to buy" is a reminder, and so is "remind me how to cook rice
+    // in 20 minutes".
+    let is_way = words[0] == "how" && ["to", "do", "can"].contains(words.get(1).unwrap_or(&""));
+    let is_later = words
+        .iter()
+        .any(|word| word.starts_with(|c: char| c.is_ascii_digit()) || ["minute", "minutes", "hour", "hours", "tomorrow", "tonight", "later", "noon", "midnight"].contains(word));
+    if text.contains("remind me") && (!is_way || is_later) {
         return None;
     }
     // The card shows them, and here it would only be how many there are.
@@ -414,16 +419,19 @@ fn is_beyond(text: &str) -> bool {
     }
     let asks = ["what", "which", "how", "who", "when", "do", "is"].contains(&said[0]);
     let known: Vec<&str> = NOW.split_whitespace().collect();
-    asks && match topic(text) {
-        // "What's today's date" is about today.
-        Some(Now) => !said
-            .iter()
-            .map(|word| word.trim_end_matches("'s"))
-            .all(|word| known.contains(&word) || is_slip(word, &known)),
-        // Whether they are silenced is no answer to how many there are.
-        Some(Switched(Switch::DoNotDisturb)) => text.starts_with("how many") || has("who") || has("from"),
-        _ => false,
-    }
+    // "How do I change the time zone" wants no clock read out.
+    let is_way = said[0] == "how" && ["do", "to", "can", "could", "should", "would", "does"].contains(said.get(1).unwrap_or(&""));
+    asks && !is_way
+        && match topic(text) {
+            // "What's today's date" is about today.
+            Some(Now) => !said
+                .iter()
+                .map(|word| word.trim_end_matches("'s"))
+                .all(|word| known.contains(&word) || is_slip(word, &known)),
+            // Whether they are silenced is no answer to how many there are.
+            Some(Switched(Switch::DoNotDisturb)) => text.starts_with("how many") || has("who") || has("from"),
+            _ => false,
+        }
 }
 
 /// "What's the wifi password", "wifi pw?" and "I forgot the network password".
@@ -584,13 +592,15 @@ pub fn asked(typed: &str) -> Asked {
             "much many long far big small large tall heavy deep hard little loud quiet old new bright dark fast slow strong weak high low full hot warm cold good bad soon often dim late is are was do does did \
             can could would should will am about come the my your wide thick transparent charged busy";
         let first = rest.split(' ').next().unwrap_or("");
-        if rest.contains(' ') && !MEASURES.split_whitespace().any(|word| word == first) || ["screenshot", "lock"].contains(&rest) {
+        // "How round are the corners" asks for a measure, whatever the word is.
+        let is_measure = ["is", "are", "was", "does", "do", "did"].contains(&rest.split(' ').nth(1).unwrap_or(""));
+        if rest.contains(' ') && !is_measure && !MEASURES.split_whitespace().any(|word| word == first) || ["screenshot", "lock"].contains(&rest) {
             return Asked::HowTo(after(rest, &["2"]).unwrap_or(rest).to_string());
         }
     }
     // Nobody wants a French keyboard with "can you understand French".
-    if after(text, &["can you", "could you", "do you"])
-        .is_some_and(|rest| ["understand", "speak", "think", "feel", "hear", "like", "know"].contains(&rest.split(' ').next().unwrap_or("")))
+    if after(text, &["can you", "could you", "do you"]).is_some_and(|rest| ["understand", "speak", "think", "feel", "hear", "know"].contains(&rest.split(' ').next().unwrap_or("")))
+        || text.starts_with("do you like ")
     {
         return Asked::What;
     }
@@ -623,7 +633,11 @@ pub fn asked(typed: &str) -> Asked {
         "any" => matches!(topic(text), Some(Reminders | Updates | Windows | Music)),
         // "Will you" was an order already.
         "will" => ["i", "my", "the", "it", "this", "that", "there"].contains(&second),
-        "can" => ["people", "they", "anyone", "anybody", "others", "everyone", "he", "she", "someone", "somebody"].contains(&second),
+        // "Can someone turn the music off" is an order.
+        "can" => {
+            ["people", "they", "anyone", "anybody", "others", "everyone", "he", "she", "someone", "somebody"].contains(&second)
+                && ["hear", "see", "listen", "watch"].contains(&text.split(' ').nth(2).unwrap_or(""))
+        }
         "do" => ["i", "you", "my", "we"].contains(&second),
         "have" => second == "i",
         // "When I type, hide the pointer" is an order.
@@ -718,6 +732,10 @@ fn key_named(text: &str) -> Option<&str> {
         "keyboard shortcut to",
     ];
     const BEHIND: &[&str] = &[" keyboard shortcut", " shortcut", " shortcuts", " hotkey", " keybinding", " keybind"];
+    let is_wish = text.split(' ').any(|word| ["want", "need", "new", "different", "another", "own"].contains(&word));
+    if is_wish {
+        return None;
+    }
     let is_free = |what: &&str| !what.is_empty() && !MAKES.contains(&what.split(' ').next().unwrap_or("")) && what.split(' ').count() <= 5;
     let front = after(text, FRONT).filter(|what| !what.is_empty());
     front.or_else(|| BEHIND.iter().find_map(|end| text.strip_suffix(end)).filter(is_free))
@@ -1037,7 +1055,10 @@ const NAMED: &[(Topic, &[&str])] = &[
             "when screensaver",
             "how long screensaver",
             "screen turn off",
-            "screen dark",
+            "screen go dark",
+            "screen goes dark",
+            "screen going dark",
+            "screen turn dark",
             "screen black",
             "screen blank",
             "screen sleep",
@@ -1087,7 +1108,7 @@ const NAMED: &[(Topic, &[&str])] = &[
     (Setting("misc.vrr"), &["vrr", "variable refresh", "adaptive sync", "freesync", "variable refresh rate"]),
     (Setting("general.allow_tearing"), &["tearing"]),
     (Setting("cursor.zoom_factor"), &["screen zoom", "zoom"]),
-    (Brightness, &["brightness", "screen bright", "bright"]),
+    (Brightness, &["brightness", "screen bright", "screen dark", "screen dim", "bright"]),
     (
         Power,
         &[
@@ -2194,6 +2215,12 @@ mod tests {
             "show me the themes",
             "i want to see how many windows are open in the bar",
             "the sound is too loud",
+            "can someone turn off the music",
+            "can anyone turn the brightness down",
+            "could you like mute the sound",
+            "remind me how much i owe bob in 10 minutes",
+            "remind me how to cook rice in 20 minutes",
+            "i want a terminal shortcut",
         ] {
             assert_eq!(asked(request), Asked::Change, "{request}");
         }
