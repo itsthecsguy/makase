@@ -247,6 +247,8 @@ media.play	may	why [is the music paused|did the music stop|did you stop the musi
 media.play	may	restart (the|my) [music|tunes|playback]
 media.play	say	(i want|i'd like|give me) <my> music [back|back on|on|on again|playing|to play]
 media.play	say	(i want|i'd like|give me) <my> music [back|back on|on|on again|playing|to play] [again]
+media.play	say	[play|resume|continue|start|restart] <my> [<playing>|audio|sound|recording] (again|back) (from) where [i|we|it] [stopped|left off|were|was|paused]
+media.play	may	[play|resume|continue|start|go on|carry on] (again) from where [i|we|it] [stopped|left off|were|was|paused]
 
 media.next	say	[next|skip] <song> (now|already|please)
 media.next	say	skip (to|over|past|ahead to|forward to|on to|right to|straight to) (this|the|that|the next|this next|this whole|this damn) [<song>|music]
@@ -510,6 +512,7 @@ sound.set	say	(set|turn|put|bring) <my> [sound|volume|audio|music] (to|at) (abou
 sound.set	may	(turn|bring|lower|reduce|cut|drop) <my> [sound|volume|audio|music] (down|up) to (about|around) [half|the middle|halfway|half way|medium] {n=50}
 sound.set	say	[half|medium|mid|halfway] [sound|volume|audio] (please) {n=50}
 sound.set	say	(turn|set|put|bring) <my> [sound|volume|audio|speakers|music] [down to|to|at] a quarter {n=25}
+sound.set	say	(turn|set|put|bring) <my> [sound|volume|audio|speakers|music] [down to|to|at] a third {n=33}
 
 # The microphone
 micro	list	[microphone|mic|mike|micro|mic input|audio input|sound input|input]

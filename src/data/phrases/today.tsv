@@ -35,6 +35,9 @@ sound.mute	say	[sound|audio|volume] to [zero|nothing]
 sound.mute	say	turn <my> [volume|sound|audio] [all the way down|down all the way|down completely|down to zero|to zero]
 sound.mute	say	no [sound|audio|noise] please
 sound.mute	may	[mute|silence] (it|this|everything|this thing) (all|for now)
+sound.mute	may	[shut up|be quiet|be silent|hush|shush|quiet] <computer>
+sound.mute	may	[i don't|i do not] want to hear [anything|a thing|any sound|any noise] (for now|right now|now|for a while)
+sound.mute	may	[mute|silence|quiet|turn off|switch off|shut off] [everything|anything|all] (that|which) [makes noise|makes a noise|makes a sound|makes sound|makes sounds|is making noise|is making a noise|is making a sound]
 sound.unmute	say	unmute <my> <sound>
 sound.unmute	say	unmute <my> volume
 sound.unmute	say	<on> <my> [sound|audio|speakers]
@@ -55,6 +58,8 @@ sound.unmute	may	[turn|switch] (the) mute off
 sound.unmute	may	(the) mute off
 sound.unmute	say	(i want) <my> [sound|audio] back (on)
 sound.unmute	may	stop muting (<my> sound|<my> audio|it|everything)
+sound.unmute	may	(you|it|this|the <computer>) [can|may] make [noise|noises|sound|sounds|a noise|a sound] again (now)
+sound.unmute	may	[sound|sounds|noise] [is|are] [ok|okay|fine|allowed|welcome] again (now)
 voice	list	[it|this|that|him|her|them|anything|the video|the music|the song|the film|the movie|the announcer|the speaker|the presenter|the call|the podcast|the other side]
 loudness	list	[volume|sound|audio]
 sound.up	say	turn up <my> <loudness> (<step>)
@@ -1240,6 +1245,8 @@ light.set	say	[crank|turn|raise|turn up|crank up|put] <my> <lum> [all the way up
 light.set	say	[brighten|turn up] <my> <screen> [all the way|completely|to the maximum|as far as possible|as much as possible|as far as it goes] {n=100}
 light.set	say	[full|max|maximum] <lum> please {n=100}
 light.set	say	<my> <lum> [to half|at half|halfway|in the middle|half way] {n=50}
+light.set	say	(set|put|turn|bring) <my> <lum> [down to|to|at] a quarter {n=25}
+light.set	say	(set|put|turn|bring) <my> <lum> [down to|to|at] a third {n=33}
 light.set	say	[set|put|turn] <my> <lum> [to half|at half|halfway|in the middle|half way] {n=50}
 keylight	list	[keyboard light|keyboard lights|keyboard backlight|keyboard brightness|key lights|key light]
 keylight.up	say	turn up <my> <keylight> (<step>)
@@ -2009,7 +2016,8 @@ hue	list	[color|colour|orange|red|blue|green|yellow|purple|pink|brown|gray|grey|
 pick.color	may	[what|which] [hex|hex code|color code|rgb|rgb value|color value] is [this|that|it] (<hue>)
 pick.color	may	[what's|what is|give me|get me|tell me|find|find out] the [hex|hex code|color code|rgb|rgb value|color value] (of|for) [this|that|the] (<color>) (on <my> <screen>|here|there)
 pick.color	say	[pick|grab|get|take|sample|copy] [a|the|that|this] <hue> from <my> <screen>
-pick.color	may	[pick|grab|get|take|sample|copy] [a|the|that|this] <hue> [off|on] <my> <screen>
+pick.color	may	[pick|grab|sample|copy] [a|the|that|this] <hue> [off|on] <my> <screen>
+pick.color	may	[get|take] [a|the|that|this] <hue> on <my> <screen>
 pick.color	may	(let me) [pick|grab|sample] [it|that|this] [off|from] <my> <screen>
 text.bigger	say	<make> <my> <letters> in <my> [terminal|editor|menus|menu|apps|windows|bar] (<bit>) [bigger|larger]
 text.smaller	say	<make> <my> <letters> in <my> [terminal|editor|menus|menu|apps|windows|bar] (<bit>) smaller
@@ -2082,8 +2090,21 @@ alerts.show	may	[show|show me|bring back|let me see|i want to see|see|get back|o
 alerts.show	may	[show|show me|bring back|let me see|i want to see|see|get back|open|put back] (the|that|my) [notification|popup|pop-up|message|alert|toast|banner] <imissed>
 alerts.show	may	(i) [missed|just missed|didn't see|did not see|closed|lost] (the|that|a) (last) [notification|popup|pop-up|message|alert|toast|banner] (show it again|show it|show me|what was it|what did it say|bring it back|show it to me|show me again)
 alerts.show	may	show (me) again the (last) [notification|notifications|popup|message|alert]
+alerts.show	may	what was (the|that) (last) [notification|notifications|popup|popups|message|messages|alert|alerts] (just now|a moment ago|a minute ago|a second ago|just then)
+alerts.show	may	[did i get|did i miss|have i missed|have i got|did i have|were there|are there] (any|some) (new|missed) [notification|notifications|popup|popups|message|messages|alert|alerts] [while i was away|while i was out|while i was gone|when i was away|when i was gone|overnight|last night|today|just now|this morning|lately|recently]
+alerts.show	may	[did i miss|have i missed] (any|some|the) [notification|notifications|popup|popups|message|messages|alert|alerts]
+alerts.show	may	[did i miss|have i missed] anything (while i was away|overnight)
+alerts.show	may	[what|which] [notification|notifications|popup|popups|message|messages|alert|alerts] [did i miss|have i missed|did i get|did i have|came in|i missed|i got]
+alerts.show	may	(are there|do i have|is there) any [new|missed] [notification|notifications|popup|popups|message|messages|alert|alerts]
+alerts.show	may	[show me|let me see|i want to see|show|see|tell me] [what|which|the|all the|any] [notification|notifications|popup|popups|message|messages|alert|alerts] (that) [i missed|i've missed|i have missed|i got|came in|i did not see|i didn't see] (while i was away|overnight|today)
+alerts.show	may	what did i just miss
+alerts.show	may	did anything (pop up|come in|show up) while i was [away|out|gone]
+alerts.show	may	[show|show me|read|read me|let me see] the [last|latest|newest] [notification|notifications|message|messages|popup|popups|alert|alerts] [again|once more|one more time]
 quiet.on	may	(the|these|those|all these) <alerts> [are in my way|get in my way|are everywhere|are covering my work|cover my work|keep coming]
 quiet.on	may	[so many|too many] <alerts>
+quiet.on	say	<on> (the) focus
+quiet.on	say	[turn|switch] (the) focus on
+quiet.on	say	focus on
 quiet.off	may	[i|you] can be [disturbed|bothered|interrupted|reached|pinged] (again|now)
 quiet.off	may	<alerts> can [bother|disturb|reach] me (again|now)
 
@@ -2120,9 +2141,11 @@ theme.pick	say	<atheme> [theme|color scheme] i can [read|see] (better|well|easil
 theme.dark	say	(i need|i want|give me|i'd like|put|use|set|make|switch to|with) (a|the|my) [dark|darker|black] background (please|everywhere|on everything|<atnight>)
 theme.dark	say	[put|set|turn|switch] <my> [theme|themes|colors|colours|look|desktop] [in|on|to|into] dark (mode|colors)
 theme.dark	may	[i want|i need|i'd like|make|put|turn|give me] [all|everything|it all|all of it] (in) dark
+theme.dark	may	[give me|i want|i need|use|pick|find] (something|one|another|a) (else|new|other|different) (for|as) (a|the|my) theme (something|maybe) [darker|dark|a dark one] (maybe|please|perhaps)
 theme.light	may	[i want|i need|i'd like|make|put|turn|give me] [all|everything|it all|all of it] (in) light
 theme.light	say	[put|set|turn|switch] <my> [theme|themes|colors|colours|look|desktop] [in|on|to|into] [light|white|bright] (mode|colors)
 theme.light	say	(i need|i want|give me|i'd like|put|use|set|make|switch to|with) (a|the|my) [light|lighter|white] background (please|everywhere|on everything)
+theme.light	may	[give me|i want|i need|use|pick|find] (something|one|another|a) (else|new|other|different) (for|as) (a|the|my) theme (something|maybe) [lighter|light|a light one] (maybe|please|perhaps)
 theme.set	may	(i'd like|put|put on|maybe|perhaps|how about|what about|try|give me|load|set|like|with) (the|me) {theme} (theme|then|please|maybe|again|instead|for a change|for today|for now)
 theme.set	may	(i want|give me|maybe) something [lighter|darker|light|dark|bright|brighter|calm|calmer|warm|warmer|different|new|else|nicer|softer] [maybe|perhaps|like|such as|for example|say|how about|what about|i think|try] {theme}
 theme.set	say	[put|load|set|give me|i'd like|i want|i need|maybe] (the) theme {theme}
@@ -2198,6 +2221,7 @@ power.fast	say	[performance|high performance|full performance|max performance|ma
 power.fast	may	[full power|full speed|max speed|maximum speed|top speed|max power|maximum power|all the power|all power|turbo|boost] (please|now|mode) (<load>)
 power.fast	may	(give it|give me|use|i need|i want|run with|put) (all|all the|the most|the maximum|everything|as much) [power|speed|performance] (possible|you can|you have|you've got|there is|as possible|as you can|it has)
 power.fast	may	[give it all you have|give it everything|give it all you've got|as much power as possible|as much power as you can]
+power.fast	may	<make> [it|this|this thing] [go|run] [faster|quicker] (again)
 power.save	may	<my> [battery|charge|power] [must|has to|needs to|should|will have to] last (longer|all day|the whole day|the day|until tonight|until the evening|the flight|the whole flight|the trip|the whole trip|for hours|a long time|as long as possible|until i get home|until i'm home|a few hours|the train ride)
 power.save	may	[no charger|no charger here|i have no charger|i forgot my charger|no plug here|no power here|no outlet here|there is no plug|there's no plug] [save power|save battery|save the battery|save my battery|power saver|battery saver|use less power|low power]
 power.save	say	[save the battery|save battery|save my battery|save power|battery saver|power saver|low power] (mode|please) [no charger|no charger here|i have no charger|i forgot my charger|i have no charger here|no plug here|no outlet here|i'm on the train|i'm on a plane|i'm travelling|i'm traveling|until i get home]
