@@ -870,6 +870,12 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
     if reading.card.is_none() && reading.actions.iter().any(|action| matches!(action, Action::Do { card, .. } if card == "open.write")) {
         return Read::No;
     }
+    // "I need the PDF and the essay side by side" wants two windows. The file
+    // manager puts no files there.
+    let is_looked_for = |action: &Action| matches!(action, Action::Do { card, .. } if card == "open.look");
+    if words.windows(3).any(|three| three[0] == "side" && three[1] == "by" && three[2] == "side") && reading.actions.iter().any(is_looked_for) {
+        return Read::No;
+    }
     match reading.card.map_or("", |card| card.id) {
         "ws.go" => match one_workspace_on(&words).map(|way| one(phrases, &format!("{way} workspace"), here)) {
             Some(Read::One(next)) => Read::One(next),
@@ -7750,6 +7756,7 @@ open.search	may	look for {text}
             ("look at the map to see where the hospital is", "Search the web for the hospital on google maps"),
             ("search on ebay", "Open eBay"),
             ("search wikipedia", "Open Wikipedia"),
+            ("i need the pdf and the essay side by side", "no"),
         ]);
     }
 

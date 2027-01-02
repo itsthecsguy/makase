@@ -593,5 +593,5 @@ open.look	may	{file} [where is it|where is that|where did it go|where did i put 
 open.app	may	[what|which] [app|program|thing|tool] [opens|reads|plays|edits|shows|makes|does] (my|a|the|some) {app} (<here>)
 open.look	say	[open|show|show me|bring up] the [file manager|files|file browser|file explorer] [and search for|to search for|and look for|and find|so i can find] {file}
 open.look	may	[get|get out|give me|grab|dig out|dig up|i need|i want|let me see|let me find|help me look for] {file}
-open.site	say	search [on|in] (the|my) {site}
+open.site	may	search [on|in] (the|my) {site}
 open.site	may	search {site}

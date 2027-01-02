@@ -843,8 +843,6 @@ const SITES: &[(&str, &str)] = &[
     ("meet", "googlemeet"),
     ("microsoftteams", "teams"),
     ("news", "googlenews"),
-    ("newspaper", "googlenews"),
-    ("newspapers", "googlenews"),
     ("photos", "googlephotos"),
     ("prime", "primevideo"),
     ("sheets", "googlesheets"),
