@@ -311,6 +311,10 @@ fn read_cards(request: &str, here: &Here) -> Read {
     if timers::stays(request) {
         return Read::Out(guard::SAID_NOT_TO.into());
     }
+    let stays = cover::stays(request);
+    if stays == Some(cover::Stays::Surely) {
+        return Read::Out(cover::AS_IT_IS.into());
+    }
     // The numbers of a little story would be taken for the minutes of a timer.
     if let Some(way) = asks::counted(request) {
         if let read @ Read::One(_) = reader::read(&way, here) {
@@ -322,7 +326,9 @@ fn read_cards(request: &str, here: &Here) -> Read {
         return asked_otherwise(request, here);
     }
     let in_full = guard::in_full(request).map(|full| reader::read(&full, here));
-    let read = in_full.filter(|read| matches!(read, Read::One(_))).unwrap_or_else(|| reader::read(request, here));
+    // "Remove the yellow" has its answer when the night light is off already.
+    let fits = |read: &Read| matches!(read, Read::One(_)) || matches!(read, Read::Out(why) if why.ends_with("already."));
+    let read = in_full.filter(fits).unwrap_or_else(|| reader::read(request, here));
     // "Find out my IP address" is no search when a card has the answer.
     if matches!(&read, Read::One(reading) if reading.card.is_some_and(|card| card.id == "open.search")) {
         // "Find the recipe I saved on Sunday" asks for no day.
@@ -396,6 +402,9 @@ fn read_cards(request: &str, here: &Here) -> Read {
             evidence: Evidence::Guess,
             ..reading
         }),
+        // No card keeps it the way it is, and the model would change it.
+        Read::One(reading) if stays.is_some() && reading.evidence == Evidence::Guess => Read::Out(cover::AS_IT_IS.into()),
+        Read::No if stays.is_some() => Read::Out(cover::AS_IT_IS.into()),
         Read::No => asked_otherwise(request, here),
         read => timers::told_which(read, here),
     }
@@ -1474,6 +1483,9 @@ mod tests {
             ("airplane mode for an hour", "no"),
             ("take that reminder away", "timer.stop"),
             ("do not ever lock the screen", guard::SAID_NOT_TO),
+            ("leave the bluetooth on", cover::AS_IT_IS),
+            ("no dont restart", cover::AS_IT_IS),
+            ("leave the music playing and dim the screen", "brightness display 10%-"),
             ("i hope you do not mute the sound", guard::SAID_NOT_TO),
             ("scrap the dentist reminder", "timer.stop"),
             ("mute everyone else on the call", "Makase cannot do that for other people in a call"),

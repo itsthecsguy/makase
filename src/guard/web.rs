@@ -39,6 +39,11 @@ fn is_one_of_theirs(text: &[String]) -> bool {
         letter letters invoice invoices receipt receipts contract download downloads screenshot screenshots recording recordings backup backups homework essay";
     const GOES_ON: &str = "with from about for to of on in i we that which called named where";
     let [the, rest @ ..] = text else { return false };
+    // "The photo where Ida has the red hat". "A photo of the moon" may be anybody's.
+    let pictures = rest.iter().position(|word| one_of(word, "photo photos picture pictures pic pics video videos"));
+    if pictures.is_some_and(|at| at < 2 && rest.get(at + 1).is_some_and(|next| one_of(next, "where from with"))) {
+        return true;
+    }
     let kept = rest.iter().take(3).position(|word| one_of(word, KEPT));
     one_of(the, "the that this those these") && kept.is_some_and(|at| rest.get(at + 1).is_none_or(|next| one_of(next, GOES_ON) || next.contains(['_', '.'])))
 }

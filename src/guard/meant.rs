@@ -327,7 +327,8 @@ pub fn skipped_part(request: &str) -> Option<String> {
 /// The request in the words it stands for, where the cards would drop a part of
 /// it or turn it around.
 pub fn in_full(request: &str) -> Option<String> {
-    both_complaints(request)
+    cover::plainly(request)
+        .or_else(|| both_complaints(request))
         .or_else(|| plain_no(request))
         .or_else(|| verb_first(request))
         .or_else(|| without_aim(request))

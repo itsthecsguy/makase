@@ -56,6 +56,30 @@ fn names_a_file(text: &str) -> bool {
     plain(text).iter().any(|word| FILES.iter().any(|file| word.starts_with(file)))
 }
 
+/// "Save this page as pdf" and "copy the address from the site" are for the browser.
+fn is_on_a_page(text: &str) -> bool {
+    let said = plain(text);
+    said.windows(2)
+        .any(|two| ["this", "the", "that"].contains(&two[0].as_str()) && ["page", "site", "website", "article", "email", "mail", "chat"].contains(&two[1].as_str()))
+}
+
+/// What a question back of the model is about. One about a thing that the request does
+/// not name is no help: "teach my wife how to use this" got "Which browser?".
+fn asks_beside(text: &str, question: &str) -> bool {
+    const ABOUT: &[(&str, &[&str])] = &[
+        ("Which browser", &["brows", "web", "internet", "link", "default", "firefox", "chrom", "brave"]),
+        ("Which color", &["colo", "border", "outline", "tint", "hue"]),
+        ("Which theme", &["theme", "dark", "light", "look", "colo", "style", "skin"]),
+        (
+            "Up, down or mute",
+            &["vol", "sound", "audio", "music", "loud", "quiet", "mute", "speaker", "headphone", "noise", "noisy"],
+        ),
+    ];
+    let said = plain(text);
+    let named = |list: &[&str]| said.iter().any(|word| list.iter().any(|start| word.starts_with(start)));
+    ABOUT.iter().any(|(start, list)| question.starts_with(start) && !named(list))
+}
+
 /// Why a request has no actions.
 pub enum Failed {
     /// The model could not run.
@@ -70,6 +94,26 @@ fn names_a_part(text: &str) -> bool {
     const PARTS: &[&str] = &["bit", "part", "piece", "corner", "section", "area", "portion", "region"];
     let said = plain(text);
     (1..said.len()).any(|at| PARTS.contains(&said[at].as_str()) && !(said[at] == "bit" && said[at - 1] == "a"))
+}
+
+/// What the model adds to a plan that nobody asked for. "Restart pipewire, no sound
+/// again" turned the sound off as well, and "only use the big screen, laptop panel
+/// off" set a scale.
+fn without_extras(text: &str, actions: &mut Vec<Action>) {
+    let said = plain(text);
+    let says = |list: &[&str]| said.iter().any(|word| list.iter().any(|start| word.starts_with(start)));
+    let runs = |action: &Action, start: &[&str]| matches!(action, Action::Cmd { argv } if argv.starts_with(&words(start)));
+    if actions.len() < 2 {
+        return;
+    }
+    let restarts = actions.iter().any(|action| runs(action, &["restart"]));
+    if restarts && !says(&["mut", "unmut", "silen", "quiet", "off"]) {
+        actions.retain(|action| !runs(action, &["audio", "output", "volume", "mute-toggle"]));
+    }
+    let has_a_scale = says(&["scal", "zoom", "bigger", "smaller", "larger", "size", "everything", "resol"]) || text.contains(|c: char| c.is_ascii_digit());
+    if !has_a_scale && actions.iter().any(|action| !runs(action, &["hyprland", "monitor", "scaling"])) {
+        actions.retain(|action| !runs(action, &["hyprland", "monitor", "scaling"]));
+    }
 }
 
 /// "Just this bit of the screen" is for an area that the user draws. The model
@@ -145,6 +189,7 @@ pub fn understand(typed: &str, model: &Model, lists: &Lists, grammar: &StaticGra
     let read = |text: &str| -> Result<Understood, Failed> {
         let mut understood = one_shot(text, understand_all(text, model, lists, grammar, here, dirs)?);
         only_a_part(text, &mut understood.actions);
+        without_extras(text, &mut understood.actions);
         let strays = about::strays(&Request::read(text, lists, here).text, &understood.actions);
         Ok(Understood { strays, ..understood })
     };
@@ -569,6 +614,12 @@ pub fn doubt(text: &str, understood: &Understood) -> Option<Doubt> {
 
 /// What the model gives to doubt, and the doubt that counts for its plan.
 fn doubts(text: &str, understood: &Understood) -> (Option<Doubt>, Option<Doubt>) {
+    // The light of a screen that is named, and the plan is for the one in use.
+    let dims = |action: &Action| matches!(action, Action::Cmd { argv } if argv.starts_with(&words(&["brightness", "display"])));
+    if let Some(screen) = cover::other_screen(text).filter(|_| understood.actions.iter().any(dims)) {
+        let own = doubt_of_model(text, understood).filter(|doubt| *doubt == Doubt::Guess);
+        return (own, Some(Doubt::Left(screen)));
+    }
     let own = doubt_of_model(text, understood);
     let all = own.clone().or_else(|| over(text, understood));
     (own, all)
@@ -1333,7 +1384,7 @@ impl Desk<'_> {
     }
 
     fn change(&mut self, asked: &str) -> Result<(Value, Timing, By), String> {
-        let asked = &reader::tidied(asked);
+        let asked = &cover::only_the_other_screen(asked).map_or_else(|| reader::tidied(asked), String::from);
         let request = in_minutes(asked);
         let pieces = Some(asked.as_str()).filter(|asked| fast::enabled() && !slash::is(asked));
         let mut pieces = pieces.and_then(|asked| reader::mixed(asked, &self.here));
@@ -1547,8 +1598,12 @@ impl Desk<'_> {
         let kind = event["event"].as_str().unwrap_or("").to_string();
         if unsure && kind == "handoff" {
             event["reason"] = NO_IDEA.into();
+        } else if unsure && kind == "question" && asks_beside(request, event["text"].as_str().unwrap_or("")) {
+            event = json!({ "event": "handoff", "reason": NO_IDEA });
         } else if kind == "handoff" && event["reason"] == RUNS && !names_a_file(request) {
             event["reason"] = NOTHING.into();
+        } else if kind == "handoff" && event["reason"] == RUNS && is_on_a_page(request) {
+            event["reason"] = cover::INSIDE.into();
         } else if unsure && kind == "question" && event["text"] != request::WHAT {
             event["text"] = format!("{NOT_SURE} {}", event["text"].as_str().unwrap_or("")).into();
         }
