@@ -18,7 +18,7 @@ mod cannot;
 mod elsewhere;
 
 pub use cannot::{asks_for_a_reminder, cannot, has_an_exception, is_key_of_a_program, is_once_later, is_timed, names_a_time, not_on_linux, only_forbids, stays_as_set, INSIDE};
-pub use elsewhere::{elsewhere, may_be_elsewhere};
+pub use elsewhere::{elsewhere, may_be_elsewhere, partly_elsewhere};
 
 /// The things a request can be about, each with the words for it. The cards
 /// use these names. A word may stand for more than one thing, and then it is

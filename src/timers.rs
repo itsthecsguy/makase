@@ -126,6 +126,10 @@ pub fn which(words: &[&str]) -> Took {
         "in",
         "my",
         "project",
+        // "Turn off the screen but keep the timer".
+        "keep",
+        "leave",
+        "but",
         // "How much is left on the disk".
         "disk",
         "drive",

@@ -1023,6 +1023,9 @@ night.on	say	<on> <my> <night>
 night.on	say	<make> <my> [<screen>|colors|colours] (<bit>) [more orange|more yellow|more amber|more red|yellower|redder]
 night.on	say	[turn|switch] <my> <night> on
 night.on	say	start <my> <night>
+night.on	may	<on> <my> night mode
+night.on	may	[turn|switch] <my> night mode on
+night.on	may	night mode on
 night.on	say	<night> on
 night.on	may	[warm up|warm] <my> <screen>
 night.on	may	<make> <my> <screen> (<step>) warmer
@@ -1072,6 +1075,9 @@ night.on	say	<on> <my> <night> (<atnight>)
 night.off	say	<off> <my> <night>
 night.off	say	[turn|switch] <my> <night> off
 night.off	say	[stop|end] <my> <night>
+night.off	may	<off> <my> night mode
+night.off	may	[turn|switch] <my> night mode off
+night.off	may	night mode off
 night.off	say	<night> off
 night.off	may	<make> <my> <screen> (<step>) cooler
 night.off	say	i don't [want|need] <my> <night> (anymore)

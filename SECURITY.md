@@ -11,6 +11,8 @@ Report one privately through [GitHub's vulnerability reporting](https://github.c
 - Change the size, the rate and the turn of the screen, the size of the cursor and the sound output. A change of the screen starts one systemd user timer, `makase-screen`, which puts the old values back after 15 seconds unless you keep it.
 - Set the systemd user timers `makase-quiet` and `makase-shutdown`, and empty the trash. Nothing brings back what was in the trash or what was not saved before a shutdown, so both take two presses of Enter. Undo or "don't shut down" stops a shutdown until it happens.
 - Ask wttr.in for the weather through Omarchy's own command, after you press Enter. Without a place in Omarchy's settings that command also asks geo.omarchy.org where the computer is.
+- Look for updates with `omarchy-update-available`, after you press Enter. It asks the servers of Arch and Omarchy.
+- Stop or move one of your Omarchy reminders, by its systemd user timer. Undo sets it again.
 - Show the Wi-Fi password and the last notification, after you press Enter. They go with the next key or when the box closes.
 - Run a key or a menu entry of your own desktop, once you have picked its row and seen its plan. A command Makase does not know takes two presses of Enter with the whole command on screen. Hyprland or Omarchy runs it as your config has it, and that can go through a shell.
 

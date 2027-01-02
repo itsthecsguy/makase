@@ -219,7 +219,7 @@ fn read_cards(request: &str, here: &Here) -> Read {
     if !fast::enabled() || slash::is(request) {
         return Read::No;
     }
-    if let Some(why) = cover::elsewhere(request) {
+    if let Some(why) = cover::elsewhere(request).or_else(|| cover::partly_elsewhere(request)) {
         return Read::Out(why);
     }
     let read = match reader::read(request, here) {

@@ -199,6 +199,16 @@ fn not_ours(what: &str) -> String {
 /// What a request is about, if that is no part of this desktop, in one sentence.
 /// A list gets one only when none of its orders is for the desktop.
 pub fn elsewhere(request: &str) -> Option<String> {
+    found(request, false)
+}
+
+/// The same for a list in which another order is for the desktop. Read part by part,
+/// "mute everyone in the meeting" behind a timer would mute this computer.
+pub fn partly_elsewhere(request: &str) -> Option<String> {
+    found(request, true).map(|why| format!("{why} Ask for the rest alone."))
+}
+
+fn found(request: &str, in_part: bool) -> Option<String> {
     let said = Said::new(request);
     let words = Words {
         all: &said.words,
@@ -214,7 +224,9 @@ pub fn elsewhere(request: &str) -> Option<String> {
     if ends_with_a_timer(&words) {
         return Some(RINGS.into());
     }
-    if reminds_at(&said).is_some() {
+    // A timer has its name in front of the next order, and a reminder may be about anything.
+    let is_timer = |at: usize| in_part && is_one(&said.words[at], "timer alarm countdown");
+    if reminds_at(&said).is_some_and(|at| !is_timer(at)) {
         return None;
     }
     let about = |part: (usize, usize)| -> Option<String> {
@@ -243,7 +255,7 @@ pub fn elsewhere(request: &str) -> Option<String> {
         match about(part) {
             Some(why) => found = found.or(Some(why)),
             // What is no order tells why.
-            None if words.is_told(part.0) => {}
+            None if words.is_told(part.0) || in_part => {}
             None => return None,
         }
     }
@@ -493,6 +505,16 @@ mod tests {
     #[test]
     fn a_list_with_an_order_for_the_desktop_is_read_on() {
         none_say(&["lock the screen and mute everyone in the meeting", "make the heading bigger and dim the screen"]);
+        for request in ["set a timer for 25 minutes and mute everyone in the call", "make the heading bigger and dim the screen"] {
+            assert!(partly_elsewhere(request).is_some_and(|why| why.ends_with("Ask for the rest alone.")), "{request}");
+        }
+        for request in [
+            "remind me in 20 minutes to check the oven and turn off the lights in the kitchen",
+            "set a timer for 5 minutes and mute the sound",
+            "mute the sound, everyone in the meeting can hear it",
+        ] {
+            assert_eq!(partly_elsewhere(request), None, "{request}");
+        }
     }
 
     #[test]
@@ -518,7 +540,7 @@ mod tests {
         let mut seen = 0;
         let mut is_here = |request: &str| {
             seen += 1;
-            assert_eq!(elsewhere(request), None, "{request}");
+            assert_eq!(elsewhere(request).or_else(|| partly_elsewhere(request)), None, "{request}");
         };
         for file in std::fs::read_dir(root.join("train")).unwrap().flatten().map(|file| file.path()) {
             if file.extension().is_some_and(|end| end == "jsonl") {

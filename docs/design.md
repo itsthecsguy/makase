@@ -45,7 +45,7 @@ A test build of 0.5.1 ran on the Omarchy 4.6.1 laptop, where a script typed into
 
 | Part | State |
 |---|---|
-| Cards | Done. 243 of them. The first 148 were each asked for at least once on Omarchy 4.6.3 in a virtual machine. The cards of 0.8.0 ran there too, each part before it was merged. The rest, most of them for windows, ran only against a stand-in desktop. "Take a screenshot" got no further than waiting for somebody to pick a part of the screen. Brightness, full power, Bluetooth on, the charge limit and dictation could not show an effect there, because the machine lacks the parts |
+| Cards | Done. 285 of them. The first 148 were each asked for at least once on Omarchy 4.6.3 in a virtual machine. The first cards of 0.8.0 ran there too, each part before it was merged. The 42 that came after the sixth set of everyday requests ran only against the stand-in desktop, among them those that cancel or move one reminder. The rest, most of them for windows, ran only against a stand-in desktop. "Take a screenshot" got no further than waiting for somebody to pick a part of the screen. Brightness, full power, Bluetooth on, the charge limit and dictation could not show an effect there, because the machine lacks the parts |
 | Allowlist, argument checks, risk tiers | Done. 62 command rules the model knows, four it does not, 214 menu entries and 61 settings. The first 38 rules are checked against the command list a real Omarchy 4.5.0 laptop printed |
 | Settings, key remaps, autostart | Written from Hyprland 0.56 and Omarchy 4.5 sources, unit tested against a fake `hyprctl`. The window gaps, the border width and the corner radius were applied and undone on a real laptop, and those and the volume on Omarchy 4.6.3 in a virtual machine. The rest were not |
 | Keybinding writer with conflict check and rollback | Done, unit tested against a fake `hyprctl` |
@@ -98,7 +98,7 @@ A question takes another way. See [questions](#questions). A plan the model was 
 
 ### Cards
 
-A card is one thing Makase can do. `src/cards/` has 243 of them in seven tables: what Omarchy's commands did before 0.7.0, things outside of Omarchy such as the music player, windows and workspaces, opening things, and since 0.8.0 values of the screen and the sound, timers, and questions. A card has a title, the sentence for when it is done, how it is done, what it costs if it was not meant, and what the box does around it. `makase cards` prints them.
+A card is one thing Makase can do. `src/cards/` has 285 of them in seven tables: what Omarchy's commands did before 0.7.0, things outside of Omarchy such as the music player, windows and workspaces, opening things, and since 0.8.0 values of the screen and the sound, timers, and questions. A card has a title, the sentence for when it is done, how it is done, what it costs if it was not meant, and what the box does around it. `makase cards` prints them.
 
 A card is done in one of two ways. Most run an `omarchy` command that is in the allowlist anyway. The others are a deed, which one of `src/window.rs`, `src/apps.rs`, `src/media.rs`, `src/outside.rs`, `src/screen.rs`, `src/timers.rs` and `src/facts.rs` carries out. The model cannot write a card, because its grammar has no word for one.
 
@@ -193,6 +193,9 @@ A wrong one can leave the user with nothing to read, so the change goes back by 
 - When nobody kept a change, or somebody set the screen another way since, undo says so and changes nothing. The next undo is for the change before it.
 - Such a change is never part of a list. A size and a rate go together, as in "1080p at 60 Hz".
 - The size of the cursor is a marked line in `looknfeel.lua`, and undo puts the old size back.
+- `src/values.rs` reads a request about such a value by its words in any order, as in "too bright, go down to 40". It writes the plain order that a phrase already has, and it needs to know every word.
+- "Mirror my screen" and "extend it" use Omarchy's command for the laptop screen.
+- The size of the text is for every window. When the request names one app, the plan says that the change is everywhere.
 - "Play music on the TV" switches the output that fits the name, and reads back which one is in use. If two fit, the box asks which one.
 - If Makase is killed in the middle of a change, the screen goes back, but the journal may not know of it. A later undo then takes back the change before it.
 
@@ -207,7 +210,14 @@ A wrong one can leave the user with nothing to read, so the change goes back by 
 - `makase setup --remove` calls off a shutdown that is set, and turns do not disturb off if it was to end by itself. It says both.
 - `quiet.json` and `airplane.json` in the state folder say that Makase turned do not disturb on, and which radios were on before airplane mode. Turning airplane mode off turns on only those. Once all of them are on again by hand, the note is gone.
 - The plan for the trash says how many files go, and comes back changed if that number did.
+- Do not disturb and a shutdown can get more time, and the box tells when they end.
 - A reminder can be hidden by the screensaver, and the computer has to be awake. So "wake me" is a weak alarm, and the plan says so.
+
+`src/remind.rs` reads a new reminder or timer without the model, such as "1h20 timer, render", "5 minutes before 10:30", "timers for 5, 10 and 15 minutes" and "pomodoro: 25 work then 5 break". It runs after the cards, and its words have to fit from end to end. The plan shows at what time the reminder comes. Three kinds of requests get more than that.
+
+- **A condition.** "If Sam has not called by 4 remind me" plans the reminder, and the plan says that it comes in any case.
+- **An order with a time.** "Turn on the night light at 9" changes nothing. Makase says that it cannot do this later, and what to type to do it now.
+- **One reminder of several.** Cancel, move, lengthen, shorten and restart take its name, its length or its time. Makase finds it in `omarchy reminder show --json` and stops its systemd timer. Omarchy has no command for one alone. If several fit, the answer names them and nothing changes. Undo sets the old one again.
 
 ### The session
 
@@ -445,6 +455,10 @@ The model can be sure of a plan for the wrong thing. "Pin this window on top" mo
 
 A request that names nothing in the table, such as "make it cozy", is left to the other checks. So are keybindings, reminders with a text, programs at login, and things that are installed, removed or pinned by name. The check put no mark on the right plans of the 2,189 test requests and of 22,540 training phrases. The first drafts did, so the table was tuned on them, together with 1,800 requests kept for validation. How often it marks a right plan on requests it was not tuned on has not been measured.
 
+### Requests about something else
+
+The words of the desktop also fit other things. "Mute everyone in the meeting" has the word for the sound, and "make the font on slide 4 bigger" the one for the text. `src/cover/elsewhere.rs` looks for a person, a page, another device or something that was closed, before the cards and the model. Each rule needs the verb and the other thing in the same part of the request, so "mute the sound, everyone in the meeting can hear it" still mutes. Such a request gets one sentence and no plan. In a list with an order for the desktop it gets the same, and the sentence asks for the rest alone. "Skip the ad" and "dim the lights" may mean either, so they get a plan with a warning.
+
 ### A second question to the model
 
 `src/pick.rs` can ask the model once more when its first reply is a refusal, a question or unsure. It gets five titles of cards with numbers and answers with a number, a number and a value from the request, or `none`. Only a model file with `makase.pick` in its header is asked. No released file has it, so nothing of this runs yet.
@@ -487,8 +501,11 @@ Words of a topic also turn up by chance. "What's 17 times 23" and "what time is 
 
 For the other topics, `TELLS` in `src/state.rs` has the words that the answer covers. When the question has one more, such as "how old is the battery", the answer starts with "Makase cannot tell all of that". When that word names another thing, as in "is my headset connected", there is no answer. A question about the Wi-Fi password in words that no card reads gets the words that do.
 
-Ten cards ask about more than settings: the weather, the disk, the memory, the graphics chip, the address, the Wi-Fi network and its password, the time in a city, the last notification and sums. `src/facts.rs` has the answers.
+24 cards ask about more than settings. They tell the weather, the disk, the memory, the graphics chip, the processor and its heat, how long the computer has been on, its name, the kernel, the address, the Wi-Fi network and its password. Others tell the sound output, the microphone, the Bluetooth devices, the screens, whether updates are ready, the last notification, the time in a city, the time zone, days and sums. `src/facts.rs` has the answers.
 
+- A fact about this computer does not answer a question about something else. "Is my car charged" gets "Makase cannot tell that."
+- Updates are looked for by `omarchy-update-available`, which asks the servers of Arch and Omarchy. So that question waits for Enter as well.
+- `src/days.rs` counts days and hours, and `src/units.rs` reads units.
 - The weather, the password and the last notification wait for Enter, and the box says so first. The weather comes from wttr.in through Omarchy's own command. If Omarchy's settings have no place, that command first asks geo.omarchy.org where the computer is.
 - The password and the notification go with the next key or when the box closes. A test runs a session and then looks for both in every file it left.
 - With a VPN on, the answer for the address has both addresses.
@@ -543,6 +560,9 @@ After a question such as "Which way?" the next request may be the answer, for on
 - The day in the question counts for the answer. "Shut down tomorrow" and then "11pm" is tomorrow at 11pm.
 - An answer out of range keeps the question open, so "30 hours" can be followed by "20 hours".
 - "In 2 hours" is taken for "At what time?", and "until 5" for "For how long?". Words about waking answer only the question about waking.
+- The model asks such things in its own words. "Set the volume" and then "40" is read as "set the volume to 40".
+- "Never mind" drops the question, and the box says "Nothing was changed."
+- After the time in a city, "and in Tokyo" is the time there.
 - The question is newer than the last change, so it has the first claim on a word such as "left". When another change was made since, it is over.
 - The plan is at most `Likely`, so it has to be on screen before Enter applies it.
 
@@ -1035,7 +1055,7 @@ src/typing.rs    how long a request that is still being typed waits for its plan
 src/common.txt   the words of the training phrases, the most frequent first
 src/fast.rs      requests that name a theme or font and need no model
 src/cards.rs     what a card is, and the plan for one
-src/cards/       the 243 cards, in seven tables
+src/cards/       the 285 cards, in seven tables
 src/phrase.rs    the phrases that lead to a card, and how a request is held against one
 src/slot.rs      numbers, apps, sites, folders and texts in a phrase
 src/reader.rs    reads a request with the cards
@@ -1045,6 +1065,7 @@ src/gist.rs      a request about windows by its words in any order
 src/wish.rs      a wish about the look by its words in any order
 src/cover.rs     what a request says that the plan leaves out
 src/cover/cannot.rs  what Makase cannot do, and the sentence that says so
+src/cover/elsewhere.rs  requests about a person, a page, another device or something that was closed
 src/enter.rs     which Enter a plan takes, and what the box does around it
 src/deed.rs      what Makase does without an Omarchy command, passed on to the next seven
 src/window.rs    changes a window, goes to workspaces and screens
@@ -1053,7 +1074,11 @@ src/media.rs     the music player
 src/outside.rs   Wi-Fi, VPN, screen off, the charge limit and dictation
 src/screen.rs    size, rate and turn of the screen, the cursor, the sound output
 src/timers.rs    what happens later or for a while, airplane mode and the trash
+src/remind.rs    reads a new reminder or timer without the model
+src/values.rs    a request about a value of the screen, the text or the sound, by its words in any order
 src/facts.rs     the answers of the question cards
+src/days.rs      days and hours until a time
+src/units.rs     units in a question
 src/sums.rs      works out a sum
 src/talkback.rs  what a card still has to be told
 src/pick.rs      the second prompt, where the model picks one of five cards
