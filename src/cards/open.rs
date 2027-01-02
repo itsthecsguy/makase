@@ -143,8 +143,8 @@ pub const CARDS: &[Card] = &[
     ),
     opens("open.terminal_here", "Open a terminal in the same folder", "Opened a terminal.", &["app", "folder"]),
     with(
-        &[("file", Slot::Named(CONFIGS))],
-        opens("open.config", "Edit {file}", "Opened {file} in the editor.", &["file", "settings", "text"]),
+        &[("config", Slot::Named(CONFIGS))],
+        opens("open.config", "Edit {config}", "Opened {config} in the editor.", &["file", "settings", "text"]),
     ),
     Card {
         leaves: Leaves::First,
@@ -155,21 +155,21 @@ pub const CARDS: &[Card] = &[
     },
     default(
         "default.browser",
-        "Make {app} the default browser",
-        "{app} is the default browser.",
-        &[("app", Slot::Named(BROWSERS))],
+        "Make {browser} the default browser",
+        "{browser} is the default browser.",
+        &[("browser", Slot::Named(BROWSERS))],
     ),
     default(
         "default.terminal",
-        "Make {app} the default terminal",
-        "{app} is the default terminal.",
-        &[("app", Slot::Named(TERMINALS_SET))],
+        "Make {terminal} the default terminal",
+        "{terminal} is the default terminal.",
+        &[("terminal", Slot::Named(TERMINALS_SET))],
     ),
     default(
         "default.editor",
-        "Make {app} the default editor",
-        "{app} is the default editor.",
-        &[("app", Slot::Named(EDITORS))],
+        "Make {editor} the default editor",
+        "{editor} is the default editor.",
+        &[("editor", Slot::Named(EDITORS))],
     ),
     // Chrome and Steam have an entry of their own in the menu, see `reader.rs`. For the
     // others it is the list of all packages, where the user types the name.
@@ -186,7 +186,7 @@ pub const CARDS: &[Card] = &[
         TEXT,
         entry(
             "app.look_up",
-            "Open the packages to find {text} and install it",
+            "Open the way to find {text} and install it",
             "Opened the list of packages.",
             "menu summon install.package",
         ),

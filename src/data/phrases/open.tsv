@@ -337,7 +337,8 @@ open.site	may	[see if|check if|look if|do|have] [i have|i've got|i got|there is|
 open.site	may	[what's|what is|what are|show me|read|see|check|give me|tell me] (on) [the|my|the new|my new|my unread|the latest|today's] {site} (today|now|right now)
 open.site	may	[what's|what is|anything] new on {site}
 open.site	may	(latest|today's) {site} (today)
-open.app	may	[see if|check if|look if|do|have] [i have|i've got|i got|there is|there are|i get] (any|a|some) (new|unread) {app} (messages|chats|message)
+open.app	may	[see if|check if|look if] [i have|i've got|i got|there is|there are|i get] (any|a|some) (new|unread) {app} (messages|chats|message)
+open.app	may	[do|have] [i have|i got|i get|there is] (any|a|some) (new|unread) {app} [messages|chats|message|notifications]
 open.address	say	[open|visit|load|go to|show me] (the) [page|web page|webpage|site|website|link|address|url|web|web site] (of) {address}
 open.address	say	[only|just] [open|go to|visit] {address}
 open.address	may	<wants> (the) (site|page|website) {address}
@@ -704,6 +705,7 @@ open.files_here	may	[browse|look at|show me|see] (the) files [here|in this folde
 open.files_here	may	<fm> <spotted>
 open.files_here	may	open [this|the current] [folder|directory]
 open.terminal_here	say	<open> (me) (a|another|a new|the|a second|one more) (new) <term> (window) [in the same folder|in the same directory|in this folder|in this directory|in the current folder|in the current directory|where this one is|in the folder this one is in|where i am|in the same place|with the same folder|in the same folder as this one|in the folder i'm in|at the same place|in the working directory]
+open.terminal_here	say	[duplicate|clone] (this|the|my) <term> (window)
 open.terminal_here	may	(a|another|new|a new) <term> [in the same folder|in the same directory|in this folder|in this directory|in the current folder|in the current directory]
 # The menus in Omarchy's menu, each by its name.
 showme	list	[open|open up|show|show me|bring up|pull up|pop up|launch|go to|take me to|get me|get me to|give me|let me see|i want to see|i want|i need|see|view|summon]
@@ -751,38 +753,38 @@ role-edit	list	[default editor|default text editor|default code editor|main edit
 role-term	list	[default terminal|default terminal emulator|main terminal|usual terminal|standard terminal|terminal by default|primary terminal|preferred terminal|regular terminal|go-to terminal|normal terminal|default console]
 mine	list	(the|my|a|this computer's|omarchy's|our|as my|as the|be my|be the|to be my|to be the|into my|into the)
 always	list	[from now on|always|by default|every time|for everything|all the time|permanently|for good|from here on]
-default.browser	say	[make|set|use|i want|have|turn|take|let|pick|choose|select] {app} <mine> <role-web> (from now on|again|please)
-default.browser	say	[set|change|switch|move|put|make] <mine> <role-web> [to|to be|over to|into|be] {app} (from now on|again)
-default.browser	may	i want (all|all my|my|the) (web) links (to) [open|open up|go|opened] [in|with|to] {app}
-default.browser	say	[use|open] {app} [as|for] (my|the) [browser|web browser] <always>
-default.browser	say	<always> use {app} (as|for) (my|the) [browser|web browser|web|internet|links]
-default.browser	say	[open|open up] (all|all my|my|the) (web) links [in|with|using] {app} <always>
-default.browser	may	[make|have|let] (all|all my|my|the) (web) links (to) [open|go|open up] [in|with|to] {app} (from now on|by default|always)
-default.browser	may	[open|open up] (all|all my|every|web) [links|link|websites|web pages] [in|with|using] {app}
-default.browser	may	{app} [should be|is] (my|the) (new) [default browser|main browser|browser from now on]
-default.browser	say	switch (my|the) [browser|web browser] (over) to {app} [from now on|by default|for good|permanently]
-default.editor	say	[make|set|use|i want|have|turn|take|let|pick|choose|select] {app} <mine> <role-edit> (from now on|again|please)
-default.editor	say	[set|change|switch|move|put|make] <mine> <role-edit> [to|to be|over to|into|be] {app} (from now on|again)
-default.editor	say	[use|open] {app} [as|for] (my|the) [editor|text editor|code editor] <always>
-default.editor	say	<always> use {app} (as|for) (my|the) [editor|text editor|code editor|editing|text|text files|code]
-default.editor	say	[open|edit] (all|all my|my|the) [text files|files|code|config files|text] [in|with|using] {app} <always>
-default.editor	may	{app} [should be|is] (my|the) (new) [default editor|main editor|editor from now on]
-default.editor	say	switch (my|the) [editor|text editor|code editor] (over) to {app} (from now on|by default|for good|permanently)
-default.editor	may	[use|i want to use] {app} for [editing|editing text|editing files|editing code|my code]
-default.terminal	say	[make|set|use|i want|have|turn|take|let|pick|choose|select] {app} <mine> <role-term> (from now on|again|please)
-default.terminal	say	[set|change|switch|move|put|make] <mine> <role-term> [to|to be|over to|into|be] {app} (from now on|again)
-default.terminal	say	[use|open] {app} [as|for] (my|the) [terminal|terminal emulator|console] <always>
-default.terminal	say	<always> use {app} (as|for) (my|the) [terminal|terminals|terminal emulator|console]
-default.terminal	may	{app} [should be|is] (my|the) (new) [default terminal|main terminal|terminal from now on]
-default.terminal	say	switch (my|the) [terminal|terminal emulator|console] (over) to {app} (from now on|by default|for good|permanently)
-default.terminal	may	use {app} as (my|the) [terminal|terminal emulator]
+default.browser	say	[make|set|use|i want|have|turn|take|let|pick|choose|select] {browser} <mine> <role-web> (from now on|please)
+default.browser	say	[set|change|switch|move|put|make] <mine> <role-web> [to|to be|over to|into|be] {browser} (from now on)
+default.browser	may	i want (all|all my|my|the) (web) links (to) [open|open up|go|opened] [in|with|to] {browser}
+default.browser	say	[use|open] {browser} [as|for] (my|the) [browser|web browser] <always>
+default.browser	say	<always> use {browser} (as|for) (my|the) [browser|web browser|web|internet|links]
+default.browser	say	[open|open up] (all|all my|my|the) (web) links [in|with|using] {browser} <always>
+default.browser	may	[make|have|let] (all|all my|my|the) (web) links (to) [open|go|open up] [in|with|to] {browser} (from now on|by default|always)
+default.browser	may	[open|open up] (all|all my|every|web) [links|link|websites|web pages] [in|with|using] {browser}
+default.browser	may	{browser} [should be|is] (my|the) (new) [default browser|main browser|browser from now on]
+default.browser	say	switch (my|the) [browser|web browser] (over) to {browser} [from now on|by default|for good|permanently]
+default.editor	say	[make|set|use|i want|have|turn|take|let|pick|choose|select] {editor} <mine> <role-edit> (from now on|please)
+default.editor	say	[set|change|switch|move|put|make] <mine> <role-edit> [to|to be|over to|into|be] {editor} (from now on)
+default.editor	say	[use|open] {editor} [as|for] (my|the) [editor|text editor|code editor] <always>
+default.editor	say	<always> use {editor} (as|for) (my|the) [editor|text editor|code editor|editing|text|text files|code]
+default.editor	say	[open|edit] (all|all my|my|the) [text files|files|code|config files|text] [in|with|using] {editor} <always>
+default.editor	may	{editor} [should be|is] (my|the) (new) [default editor|main editor|editor from now on]
+default.editor	say	switch (my|the) [editor|text editor|code editor] (over) to {editor} (from now on|by default|for good|permanently)
+default.editor	may	[use|i want to use] {editor} for [editing|editing text|editing files|editing code|my code]
+default.terminal	say	[make|set|use|i want|have|turn|take|let|pick|choose|select] {terminal} <mine> <role-term> (from now on|please)
+default.terminal	say	[set|change|switch|move|put|make] <mine> <role-term> [to|to be|over to|into|be] {terminal} (from now on)
+default.terminal	say	[use|open] {terminal} [as|for] (my|the) [terminal|terminal emulator|console] <always>
+default.terminal	say	<always> use {terminal} (as|for) (my|the) [terminal|terminals|terminal emulator|console]
+default.terminal	may	{terminal} [should be|is] (my|the) (new) [default terminal|main terminal|terminal from now on]
+default.terminal	say	switch (my|the) [terminal|terminal emulator|console] (over) to {terminal} (from now on|by default|for good|permanently)
+default.terminal	may	use {terminal} as (my|the) [terminal|terminal emulator]
 # A settings file in the editor. Makase changes nothing in it.
 conf	list	[config|config file|configuration|configuration file|settings file|conf|conf file|configs|dotfile|lua file|config files|file]
-open.config	say	[edit|open|open up|change|show|show me|let me edit|i want to edit|i need to edit|view|modify|tweak|bring up|pull up|look at|see] (the|my) {file} <conf> (in|with) (the|my|an) (editor|text editor)
-open.config	say	[edit|open|open up|change|show|show me|let me edit|i want to edit|i need to edit|view|modify|tweak|bring up|pull up|look at|see] (the|my) <conf> [of|for] (the|my) {file} (in|with) (the|my|an) (editor|text editor)
-open.config	say	[edit|open|open up|let me edit|i want to edit|i need to edit|modify|tweak] (the|my) {file=.bashrc} [bashrc|bash config|shell config|shell rc|bash rc|bash profile]
-open.config	say	[edit|open|open up|let me edit|i want to edit|i need to edit|modify|tweak] (the|my) {file=.config/hypr/bindings.lua} [keybindings file|key bindings file|keybindings config]
-open.config	may	(the|my) {file} [config|config file|configuration file|settings file]
+open.config	say	[edit|open|open up|change|show|show me|let me edit|i want to edit|i need to edit|view|modify|tweak|bring up|pull up|look at|see] (the|my) {config} <conf> (in|with) (the|my|an) (editor|text editor)
+open.config	say	[edit|open|open up|change|show|show me|let me edit|i want to edit|i need to edit|view|modify|tweak|bring up|pull up|look at|see] (the|my) <conf> [of|for] (the|my) {config} (in|with) (the|my|an) (editor|text editor)
+open.config	say	[edit|open|open up|let me edit|i want to edit|i need to edit|modify|tweak] (the|my) {config=.bashrc} [bashrc|bash config|shell config|shell rc|bash rc|bash profile]
+open.config	say	[edit|open|open up|let me edit|i want to edit|i need to edit|modify|tweak] (the|my) {config=.config/hypr/bindings.lua} [keybindings file|key bindings file|keybindings config]
+open.config	may	(the|my) {config} [config|config file|configuration file|settings file]
 # An app for this one time, and no change of what is the default.
 once	list	[this time|for now|just this once|this once|just for now|just once|just for today|for today|for this|for this one|instead|today|only this time|for once|just this time|one time|only today]
 open.app	say	[let's use|use|i'll use|open|launch|start|run|let me use|i want to use|go with|let's go with|let's try|try|i'd like to use|i want|open up|give me] (my|the) {app} <once>
@@ -800,10 +802,10 @@ app.find	say	[search|look|browse|find] (for|through|in) (a|the|some|all|all the)
 app.find	say	[install|download and install|add] [something|some software|some more software|a piece of software|stuff|some stuff]
 app.find	may	[i want to|i need to|i'd like to|let me|how can i|how do i|can i] [install|add] [a package|packages|something|some software|stuff|a piece of software]
 app.find	may	[list|show|show me|see] (me) (all|all the|the) packages (that) (i can install|there are|to install)
-app.aur	say	[install|get|add|download] (me) (a|an|some|something) (package|app|software|program|packages) [from|off|in|on|out of] (the) aur
+app.aur	say	[install|get|add|download] (me) (a|an|some|something) (package|app|software|program|packages) [from|in|out of] (the) aur
 app.aur	say	[search|browse|look in|look through|open|show me] the aur (for) (a|an|some) (package|packages|app|software)
 app.aur	say	[install|add|get] (me) (a|an|some) aur [package|packages|app|apps|program|software]
-unwanted	list	[i don't use|i don't need|i don't need anymore|i never use|i don't want|i don't use anymore|i no longer use|i no longer need|i don't like|i installed|from this computer|from my computer|off this computer|off my computer|completely|for good]
+unwanted	list	[i don't use|i don't need|i don't need anymore|i never use|i don't want|i don't use anymore|i no longer use|i no longer need|i don't like|i installed|completely|for good]
 app.drop	say	[uninstall|deinstall|remove|delete|get rid of] (me) [a|an|one|some|one of my|one of the] [app|program|application|package|software|apps|programs|packages|applications] (that) (<unwanted>)
 app.drop	say	[uninstall|deinstall] [app|apps|program|programs|an app|the apps|package|packages|software]
 app.drop	say	[remove|delete|get rid of] (the) [app|apps|program|programs|package|packages|software|applications] (that) <unwanted>
@@ -815,7 +817,7 @@ open.docker	say	[show|show me|list|see|open|open up|check|look at|manage|view|br
 open.docker	say	[what|which] [docker containers|containers] are (running|up|there|on) (here|now|right now)
 open.docker	say	[open|show|list|check] (my|the) (running) containers
 open.docker	say	[open|launch|start|run|bring up] (the) lazydocker
-open.docker	may	[docker|lazydocker|docker containers|running containers|my containers]
+open.docker	may	[lazydocker|docker containers|running containers|my containers]
 appified	list	[web app|webapp|site app|website app|pwa]
 site	list	[this site|this website|a site|a website|a web page|this page|this web page|some site|a page|some website|this webpage]
 web.install	say	[install|add|make|create|build|set up|new] (me) (a|an|another|some) (new) <appified>
@@ -855,7 +857,7 @@ open.files	say	[browse|explore|manage|organize|organise|look through|sort throug
 open.files	may	[what files|which files] [do i have|are there|are on here|have i got] (here|on this computer)
 open.folder	say	[can i|can you|could you|let me|i want to|i need to] [open|open up|see|browse|view|show|look at] (my|the) {folder} (folder|directory) (in|with|using) (the) (files|file manager|file browser)
 open.folder	say	[open|open up|show|show me|browse|browse to|go to|view|see|take me to|look at|look in|look into|list|explore|bring up|pull up] (my|the|what's in) {folder} (folder|directory) (in|with|using) (the|my|a) [files|file manager|file browser|files app|file explorer|nautilus|folio]
-open.folder	say	[browse to|navigate to|explore|cd into] (my|the) {folder} (folder|directory)
+open.folder	say	[browse to|navigate to|explore] (my|the) {folder} (folder|directory)
 open.editor	may	[i need to|i want to|i have to|i'd like to|let me|i gotta|i must|time to|can i] [edit|write|type|type up|write up|change|work on] (up) (some|a|a bit of|a few|a few lines of|a piece of|something in a|a new|this|a quick) (text|words|lines|text file|plain text|document in text) (up|down) (real quick|quickly|now)
 open.editor	may	[i need to|i want to|i have to|let me|i gotta] [type|write] [something|some things|stuff|this] (up|down|out) (real quick|quickly|now)
 open.editor	may	[somewhere|a place|something] to [edit|write|type] (some) text

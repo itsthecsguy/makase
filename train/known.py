@@ -37,6 +37,8 @@ PICK = "the label asks which theme, and the card opens the list of them or picks
 OPEN = "the label is from before Makase could open things"
 FACT = "the label is from before Makase could answer it"
 SCREEN = "the label is from before Makase could set the screen"
+MENU = "the label asks which one, and the card opens the menu where the user picks it"
+EDIT = "the label opens a menu, and the card the file itself"
 MANY = "the model was taught a limit of three, and a list may have eight now"
 for card, why, requests in [
     ("dock.hide", DOCK, ["auto hide the dock", "make the dock auto-hide", "the dock should hide itself"]),
@@ -57,6 +59,9 @@ for card, why, requests in [
     ("screen.size", SCREEN, ["set resolution to 2560x1440", "set the screen resolution to 1920x1080", "set the resolution to 4k"]),
     ("screen.size", SCREEN, ["set the screen reslution to 1920x1080", "set the resoltion to 4k", "set resllution to 2560x1440"]),
     ("screen.rate", SCREEN, ["set refresh rate to 120hz", "set refredh rate to 120hz"]),
+    ("open.part", MENU, ["change default browser", "chsange default browser", "set my default browser", "set my default broswser"]),
+    ("open.part", MENU, ["pick another default editor", "pick anoher default editor", "switch default terminal", "switch default termknal"]),
+    ("open.config", EDIT, ["edit my hyprland config"]),
     (None, SCREEN, ["rotate the screen", "rotate my monitor"]),
     (None, MANY, ["mute, lock, hide the bar and turn on the night light", "louder, dimmer, lock, and hide the bar", "louder, dimker, lock, and hide the bar"]),
 ]:
@@ -77,6 +82,8 @@ TOGGLES = {f"{base} {way}": toggle.split(" ") for toggle, base, *ways in SWITCHE
 
 def toggled(action):
     """The command as the labels have it."""
+    if action["type"] == "do" and action["card"].startswith("default."):
+        return {"type": "cmd", "argv": ["default", action["card"].removeprefix("default."), *action["with"]]}
     if action["type"] == "cmd":
         return dict(action, argv=TOGGLES.get(" ".join(action["argv"]), action["argv"]))
     return action

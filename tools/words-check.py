@@ -71,6 +71,11 @@ FILLED = {
     "city": "tokyo",
     "sum": "15% of 80",
     "when": "march 31",
+    "browser": "firefox",
+    "terminal": "foot",
+    "editor": "vim",
+    "config": "hyprland",
+    "menu": "system",
 }
 NUMBER = "5"
 MORE = ["again", "twice", "when the song ends", "at 7", "every hour", "in the kitchen", "except this one", "or not"]

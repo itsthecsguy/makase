@@ -383,7 +383,7 @@ pub fn install_route(app: &cards::Value) -> Option<&'static str> {
         let label = label.rsplit(" > ").next().unwrap_or(label);
         [label, last, label.trim_end_matches(" Desktop")].iter().any(|name| names.contains(&squash(name)))
     };
-    let kinds = ["browser", "service", "editor", "terminal", "ai", "gaming"];
+    let kinds = ["browser", "service", "editor", "terminal", "ai", "gaming", "development"];
     let mut all = crate::routes::ROUTES
         .iter()
         .filter(|(id, ..)| id.split('.').nth(1).is_some_and(|kind| id.starts_with("install.") && kinds.contains(&kind)));

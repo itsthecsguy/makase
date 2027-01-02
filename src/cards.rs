@@ -394,7 +394,10 @@ fn fixed(card: &Card, values: &[Value]) -> Vec<Action> {
     match card.how {
         How::Cmd(line) => {
             // Chrome and Steam have an entry of their own in the menu.
-            let own = values.first().filter(|_| card.id == "app.install").and_then(crate::apps::more::install_route);
+            let own = values
+                .first()
+                .filter(|_| ["app.install", "app.look_up"].contains(&card.id))
+                .and_then(crate::apps::more::install_route);
             let line = own.map_or_else(|| line.to_string(), |route| format!("menu summon {route}"));
             vec![Action::Cmd {
                 // A value with a space in it is still one word of the command.

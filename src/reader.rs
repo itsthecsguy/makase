@@ -955,6 +955,8 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
         "media.prev" if words.windows(3).any(|three| three[0] == "i" && three[1] == "was" && ["in", "on", "at"].contains(&three[2])) => {
             part_read(phrases, "go back to the window i was in", here).map_or(Read::No, |back| Read::One(guessed(back)))
         }
+        // A theme has a way of its own, and "install it" names nothing.
+        "app.look_up" if reading.values.first().is_some_and(|text| is_no_package(&text.id)) => Read::No,
         "app.remove" => match reading.values.first().and_then(|app| {
             let is_web = here.apps.get(&app.id).is_some_and(|app| app.web.is_some());
             own_removal(&app.says).or(is_web.then_some("remove.webapp"))
@@ -1042,6 +1044,47 @@ fn own_removal(app: &str) -> Option<&'static str> {
         .filter(|(id, label, _)| id.starts_with("remove.") && !id.contains(".development.") && fits(label));
     // "Brave Origin" fits Brave as well.
     all.max_by_key(|(_, label, _)| label.len()).map(|(id, ..)| *id)
+}
+
+/// Whether this is something that no list of packages has.
+fn is_no_package(text: &str) -> bool {
+    const OTHERS: &[&str] = &[
+        "theme",
+        "themes",
+        "font",
+        "fonts",
+        "wallpaper",
+        "wallpapers",
+        "background",
+        "backgrounds",
+        "plugin",
+        "plugins",
+        "extension",
+        "extensions",
+        "update",
+        "updates",
+        "upgrade",
+        "upgrades",
+        "driver",
+        "drivers",
+    ];
+    const POINTS: &[&str] = &[
+        "it",
+        "that",
+        "this",
+        "them",
+        "these",
+        "those",
+        "one",
+        "everything",
+        "all",
+        "anything",
+        "now",
+        "again",
+        "please",
+    ];
+    let words: Vec<String> = text.split_whitespace().map(|word| word.to_lowercase()).collect();
+    text.contains("://") || words.iter().any(|word| OTHERS.contains(&word.as_str())) || words.iter().all(|word| POINTS.contains(&word.as_str()))
 }
 
 /// "On the big screen" and "in a new window" say where, and name no video.
