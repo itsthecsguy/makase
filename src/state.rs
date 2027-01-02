@@ -1526,7 +1526,7 @@ const TELLS: &[(Topic, &str)] = &[
     (Layout, "tiling tiled floating workspaces windows window new default"),
     (Gaps, "many big high window windows between edge screen size space wide large pixels px"),
     (Animations, "window windows"),
-    (Volume, "high low level loud sound audio speakers speaker percent percentage muted volume quiet"),
+    (Volume, "high low level loud sound music audio speakers speaker percent percentage muted volume quiet"),
     (Bluetooth, "blue-tooth on"),
     (Network, "working works called high low level wi-fi wifi wireless internet online connection connected ssid signal strength strong good bad weak cable ethernet offline network reception"),
     (Band, "ghz 5ghz 2.4ghz 2.4 5 6 wi-fi"),
@@ -2911,6 +2911,7 @@ mod tests {
         for question in ["is the sound loud enough", "is the volume too high for my ears"] {
             assert_eq!(as_far_as(question, Volume, volume), format!("Makase cannot tell all of that. {volume}"), "{question}");
         }
+        assert_eq!(as_far_as("how loud is the music", Volume, volume), volume);
         assert_eq!(not_why("why is the fan so loud", Volume, volume), "Makase cannot tell why.");
         assert_eq!(not_why("why is it so loud", Volume, volume), format!("Makase cannot tell why. {volume}"));
         assert_eq!(topic("where is my charger"), None);
