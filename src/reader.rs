@@ -758,6 +758,17 @@ fn reworded(phrases: &[Phrase], request: &str, here: &Here, why_not: &mut Option
     if let Some(found) = without_a_bit(words).and_then(|words| order(&words.join(" "), Kind::May)) {
         return Some(found);
     }
+    // "Bigger text".
+    const MORE_OF: &[&str] = &["bigger", "smaller", "larger", "louder", "quieter", "brighter", "darker"];
+    if let [more, thing @ ..] = words {
+        let fits = MORE_OF.contains(more) && (1..4).contains(&thing.len());
+        if let Some(found) = Some(format!("make the {} {more}", thing.join(" ")))
+            .filter(|_| fits)
+            .and_then(|text| order(&text, Kind::Say))
+        {
+            return Some(found);
+        }
+    }
     let wishes = wished(words);
     let found = wishes.iter().find_map(|text| order(text, Kind::Say));
     // "I want some music" has no verb for it.
@@ -798,7 +809,12 @@ fn corrected(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     let after = contrasted(&said.after).unwrap_or_else(|| said.after.clone());
     if said.before.is_empty() {
         return match likely(one(phrases, &after, here)) {
-            Read::No => reworded(phrases, &after, here, &mut None).map_or(Read::No, |(reading, _)| Read::One(reading)),
+            Read::No => {
+                let found = reworded(phrases, &after, here, &mut None);
+                // "I wanted the light theme".
+                let found = found.or_else(|| reworded(phrases, &format!("i want {after}"), here, &mut None));
+                found.map_or(Read::No, |(reading, _)| Read::One(reading))
+            }
             read => read,
         };
     }
@@ -1143,6 +1159,12 @@ fn wished(words: &[&str]) -> Vec<String> {
         (Some(wish), _) => {
             let rest = &words[wish..];
             out.push(rest.join(" "));
+            // "I need bluetooth", "time for some music", "I could use bigger text".
+            let has = rest.join(" ");
+            out.extend(["open", "turn on", "play", "show", "take", "use"].iter().map(|verb| format!("{verb} {has}")));
+            if let [more, thing @ ..] = rest {
+                out.push(format!("make the {} {more}", thing.join(" ")));
+            }
             // "I want this window to float", "I want the bar to move to the left".
             if let Some(at) = rest
                 .iter()
@@ -2255,10 +2277,11 @@ fn verb_before(order: &str) -> Option<&str> {
     let small = order.to_lowercase();
     let two = TWO.iter().find(|two| small.starts_with(&format!("{two} "))).map(|two| &order[..two.len()]);
     two.or_else(|| {
-        order
-            .split_once(' ')
-            .map(|(verb, _)| verb)
-            .filter(|verb| ORDERS.contains(&verb.to_lowercase().as_str()) || *verb == "no")
+        order.split_once(' ').map(|(verb, _)| verb).filter(|verb| {
+            [ORDERS, &["no", "quit", "launch", "exit", "silence", "run"]]
+                .iter()
+                .any(|list| list.contains(&verb.to_lowercase().as_str()))
+        })
     })
 }
 
@@ -3337,7 +3360,7 @@ open.search	may	look for {text}
             ("It's late. Lock the screen.", "lock Likely"),
             ("lock the screen because i am leaving", "lock Likely"),
             ("the room is dark so turn on night light", "night.on Likely"),
-            ("good night, lock", "lock Likely"),
+            ("good night, lock", "lock Whole"),
             // What "it" is stands in the first part.
             ("i think the bar is ugly, hide it", "bar.hide Likely"),
             ("the mic is open, mute it", "mic.mute Likely"),
