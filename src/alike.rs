@@ -268,6 +268,7 @@ pub mod tests {
             "power.keep_in",
             "power.keep_at",
             "power.no_in",
+            "quiet.off_at",
             "timer.left_of",
         ];
         for card in deck().into_iter().filter(|card| !twins.contains(&card.id)) {

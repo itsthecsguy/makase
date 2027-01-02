@@ -70,8 +70,8 @@ pub fn more(words: &[&str]) -> Took {
     // "An extra 5 minutes".
     match rest[..] {
         ["a" | "an" | "An" | "A", ref rest @ ..] if matches!(length(rest), Took::Yes(_)) => length(rest),
-        // "Another hour".
-        [unit] => length(&["one", unit]),
+        // "Another hour", and no "more minutes".
+        [unit] if !unit.ends_with('s') => length(&["one", unit]),
         _ => length(&rest),
     }
 }
@@ -523,7 +523,8 @@ pub fn tell(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Told, Strin
             Ok(one) => left(&[one]),
             Err(why) => why,
         },
-        "quiet.at" => "Makase cannot turn do not disturb on or off at a later time. It can turn it on now until a time. Type: do not disturb until 5".into(),
+        "quiet.at" => "Makase cannot turn do not disturb on at a later time. It can turn it on now until a time. Type: do not disturb until 5".into(),
+        "quiet.off_at" => "Makase cannot turn do not disturb off at a later time. It can turn it on now until a time. Type: do not disturb until 5".into(),
         "power.no_at" | "power.no_in" => "Makase can only shut the computer down at a later time. It cannot lock, restart or suspend it then. Type: shut down in 20 minutes".into(),
         "timer.pause" => "Makase cannot pause a timer. To end it, type: cancel the timer".into(),
         _ => return unknown(deed),

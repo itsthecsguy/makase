@@ -22,8 +22,9 @@ quiet.for	may	{length} of [quiet|silence|peace|focus|focus time|do not disturb]
 quiet.for	may	<busy> for {length} <hush>
 quiet.for	may	<hush> <busy> for {length}
 quiet.at	say	<hush> [at|from] {clock}
-quiet.at	say	<dnd-off> at {clock}
-quiet.at	may	at {clock} [<hush>|<dnd-off>]
+quiet.at	say	at {clock} <hush>
+quiet.off_at	say	<dnd-off> at {clock}
+quiet.off_at	say	at {clock} <dnd-off>
 quiet.longer	say	<hush> for {more}
 quiet.longer	may	{more} of [<dnd>|quiet|silence|peace|focus]
 quiet.longer	may	[keep|leave] <my> <dnd> on for {more}
@@ -129,6 +130,7 @@ timer.stop	may	[cancel|stop|delete|remove|forget|drop] {which} one
 timer.stop	say	<end-it> (the|my|that) <ring> i [just set|set last|just made] {which=last}
 timer.stop	say	<end-it> (the|my|that) <ring> that [comes|rings|ends|is due|goes off] [first|next] {which=next}
 reminders.clear	say	<end-it> both (of) (the|my|these|those) [reminders|timers|alarms]
+timer.stop	say	[turn|switch] <the-ring> off {which=the only one}
 timer.stop	may	nevermind <the-ring> {which=the only one}
 timer.stop	say	<end-it> {which} <ring> i [set|made|just set]
 timer.stop	may	[i don't need|no longer need|i no longer need|don't need] {which} <ring> (anymore|any more|any longer)

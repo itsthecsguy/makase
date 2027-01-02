@@ -783,11 +783,14 @@ impl Reader<'_> {
         if starts.len() < 2 || starts.len() > 5 || !is_named && !starts[1..].iter().all(|(_, waits)| *waits) {
             return None;
         }
-        // In "1 and 2 hours" the 1 is no minute.
+        // In "1 and 2 hours" the 1 is an hour, too.
         let is_long = words.read.iter().any(|word| word.contains("hour") || word.ends_with("hr") || word.ends_with("hrs"));
-        if is_long && starts.iter().any(|(start, _)| words.length(*start).is_none()) {
+        let bare = starts.iter().filter(|(start, _)| words.length(*start).is_none()).count();
+        let is_apart = starts.windows(2).any(|two| two[1].0 > two[0].0 + 2);
+        if is_long && bare > 0 && (is_apart || bare + 1 < starts.len()) {
             return None;
         }
+        let unit = if is_long { 60.0 } else { 1.0 };
         let (mut sets, mut before) = (Vec::<Set>::new(), 0.0);
         for (n, (start, waits)) in starts.iter().enumerate() {
             let next = starts.get(n + 1).map_or(words.len(), |(next, _)| *next);
@@ -803,7 +806,7 @@ impl Reader<'_> {
             let reader = Reader { words: &part, ..*self };
             let count = || {
                 let n: f64 = part.at(0).parse().ok()?;
-                Some((n, 1))
+                Some((n * unit, 1))
             };
             let (minutes, at) = part.length(0).or_else(count)?;
             let at = part.eat(at, RINGS).unwrap_or(at);
@@ -1014,7 +1017,8 @@ mod tests {
             ("timer for an hour and 10 minutes", "70"),
             ("two timers please, 6 and 9 minutes", "6; 9"),
             ("set a timer for 8 and one for 12 minutes", "8; 12"),
-            ("two timers, 1 and 2 hours", "no"),
+            ("two timers, 1 and 2 hours", "60; 120"),
+            ("set a timer for 8 and one for 2 hours", "no"),
             ("set two timers, 1 hour and 10 minutes", "60; 10"),
             ("remind me in 3/4 of an hour to eat", "45 eat"),
             ("remind me at 5 about the gym and the towel", "134 the gym and the towel"),
