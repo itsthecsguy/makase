@@ -1482,7 +1482,14 @@ mod tests {
         let desk = desk();
         assert_eq!(lost(&desk, &desk.paths), None);
         desk.apply("quiet.for", &["3600"]).unwrap();
-        let age = |seconds: u64| cache::write(&note_file(&desk.paths), &json!({ "set": journal::now() - seconds }).to_string()).unwrap();
+        let age = |seconds: u64| {
+            let file = note_file(&desk.paths);
+            cache::write(&file, &json!({ "set": journal::now() - seconds }).to_string()).unwrap();
+            // As `hush_until` does. The time a file gets by itself can be a few
+            // milliseconds old, and then Omarchy's file would be the newer one.
+            let note = std::fs::File::options().write(true).open(file).unwrap();
+            note.set_modified(SystemTime::now() + SETTLES).unwrap();
+        };
         age(600);
         assert_eq!(lost(&desk, &desk.paths), None, "the timer is there");
         desk.timers.borrow_mut().clear();
