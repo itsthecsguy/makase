@@ -495,7 +495,7 @@ pub fn is_taken_back(request: &str) -> bool {
         let goes_on = || one_of(&plain[at - 1], GOES_ON);
         match back {
             Some(Back::Clear) => is_apart(at) || !has_text && !goes_on(),
-            Some(Back::Apart) => (is_apart(at) && orders || one_of(end[0], "or no actually wait") && !one_of(&plain[at - 1], "to into on in")) && !has_text,
+            Some(Back::Apart) => (is_apart(at) && orders || one_of(end[0], "or no actually wait") && !one_of(&plain[at - 1], "to into on in and")) && !has_text,
             None => false,
         }
     })
@@ -733,8 +733,10 @@ pub fn span(request: &str) -> Option<String> {
 /// "Mute the mic in Discord" is about one app. "I am in Zoom" says why.
 fn is_for_one_app(all: &[String]) -> bool {
     let is_app = |word: &String| crate::apps::is_known(word) || one_of(word, "zoom teams slack discord meet skype webex");
-    all.windows(3)
-        .any(|three| one_of(&three[1], "in inside for") && is_app(&three[2]) && !one_of(&three[0], "im i'm am are we're is he's she's they're already live"))
+    // "I am on Discord, mute the mic" has the same "on".
+    let is_in = |three: &[String]| one_of(&three[1], "in inside for") && !one_of(&three[0], "im i'm am are we're is he's she's they're already live");
+    let is_on = |three: &[String]| three[1] == "on" && one_of(&three[0], "mic microphone mike me myself");
+    all.windows(3).any(|three| is_app(&three[2]) && (is_in(three) || is_on(three)))
 }
 
 /// "The door is open, close it" is about no window. An app by its name is not
@@ -877,7 +879,7 @@ fn is_no_order(request: &str, read: &Read) -> Option<String> {
         meant::ONE_REMINDER
     } else if (!is_read || actions.iter().any(mutes)) && meant::mutes_other_people(request) {
         meant::OTHER_PEOPLE
-    } else if card == "window.close" && meant::says_near(&all) || is_read && meant::only_names(request) {
+    } else if (!is_read || card == "window.close") && meant::says_near(&all) || meant::only_names(request) {
         meant::TOLD
     } else if is_read && meant::forbids_it_all(request) {
         SAID_NOT_TO
@@ -1199,7 +1201,9 @@ mod tests {
         for (request, is) in [
             ("mute the mic in discord", true),
             ("turn off the microphone in zoom", true),
+            ("mute my mic on discord", true),
             ("mute the mic, i'm in zoom", false),
+            ("mute the mic, i'm on zoom", false),
             ("mute the mic for now", false),
         ] {
             assert_eq!(is_for_one_app(&all(request)), is, "{request}");

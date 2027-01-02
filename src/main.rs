@@ -1248,7 +1248,7 @@ mod tests {
             ("close", "window.close"),
             ("night light on and do not disturb as well", "toggle nightlight on + toggle notification silencing on"),
             ("right window is too narrow", "side.wider"),
-            ("i was about to mute the sound", "? audio output muted on"),
+            ("i was about to mute the sound", "no"),
             ("do not ever lock the screen", guard::SAID_NOT_TO),
             ("i hope you do not mute the sound", guard::SAID_NOT_TO),
             ("scrap the dentist reminder", "Makase cannot change or take away one"),
