@@ -213,7 +213,15 @@ fn shortcut(request: &str, here: &Here) -> Result<Option<serde_json::Value>, Str
 /// nothing of a slash command.
 fn read_cards(request: &str, here: &Here) -> Read {
     if fast::enabled() && !slash::is(request) {
-        reader::read(request, here)
+        // "Skip the ad" reads like an order for this desktop and may be none.
+        match (cover::elsewhere(request), reader::read(request, here)) {
+            (Some(why), _) => Read::Out(why),
+            (None, Read::One(reading)) if cover::may_be_elsewhere(request) => Read::One(cards::Reading {
+                evidence: cards::Evidence::Guess,
+                ..reading
+            }),
+            (None, read) => read,
+        }
     } else {
         Read::No
     }
@@ -283,6 +291,9 @@ fn from_card(read: &Read, picked: bool, here: &Here) -> Result<Option<serde_json
             _ => {
                 let basis = Basis { picked, ..reading.basis() };
                 let mut event = planned(&reading.actions, &basis, here.catalog, here.sys)?;
+                if reading.evidence == cards::Evidence::Guess && !picked && event["event"] == "proposal" {
+                    answer::Doubt::Guess.write(&mut event);
+                }
                 rows(&mut event);
                 event
             }
