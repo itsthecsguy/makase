@@ -525,11 +525,7 @@ pub fn asks_for_weather(question: &str) -> bool {
         "friday",
         "saturday",
         "sunday",
-    ]) && match words[..] {
-        ["will" | "is", "it", ..] => true,
-        ["how", _, "will" | "is", "it", ..] => true,
-        _ => false,
-    };
+    ]) && matches!(words[..], ["will" | "is", "it", ..] | ["how", _, "will" | "is", "it", ..]);
     (has(WEATHER) || is_elsewhere || is_ahead) && !has(&is_here)
 }
 
@@ -2045,7 +2041,7 @@ fn beside(text: &str, topic: Topic) -> Vec<&str> {
 
 /// The one word a question is about by its form: the car of "is my car charged", the
 /// people of "how many people are on my wifi" and the "who" of "who is on my wifi".
-fn asks_for<'a>(text: &'a str, topic: Topic) -> Option<&'a str> {
+fn asks_for(text: &str, topic: Topic) -> Option<&str> {
     const BEFORE: &[&str] = &["my", "the", "our", "your", "his", "her", "their", "a", "an", "this", "that", "any", "still", "really"];
     // What may follow the thing. "Is the office wifi down" has the wifi behind it.
     const STATES: &str = "on off up down online offline connected charged charging charge full empty low high hot warm open locked lock working running ready free left muted \
