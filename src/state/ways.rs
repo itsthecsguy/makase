@@ -35,7 +35,7 @@ const fn way(needs: &'static str, with: &'static str, says: &'static str, keys: 
 }
 
 /// Words that say nothing about what it is.
-const IDLE: &str = "through a an the my this that these those some any to of in on at for from with by it its is are be do does did i you me we one ones and or just \
+const IDLE: &str = "can could through a an the my this that these those some any to of in on at for from with by it its is are be do does did i you me we one ones and or just \
     here there again back now quickly quick fast easily actually really properly go get make use using used have new different other another currently current \
     works work happen keyboard keys key shortcut shortcuts hotkey button please thing things something stuff between around screen window windows app apps program programs \
     when want way best omarchy computer laptop machine pc system desktop your up open opens bring press hit trigger triggers";
@@ -111,8 +111,8 @@ const WAYS: &[Way] = &[
     way(
         "switch workspaces, switch workspace, change workspace, change workspaces, next workspace, switch desktops, switch desktop, change desktops, virtual \
          desktops, other workspace, another workspace, different workspace, between workspaces, between desktops, multiple desktops, switches workspaces, \
-         another desktop, switches workspace",
-        "switch change move jump virtual desktop desktops workspace workspaces multiple next",
+         another desktop, switches workspace, other desktop, next desktop, different desktop, previous workspace",
+        "previous switch change move jump virtual desktop desktops workspace workspaces multiple next",
         "",
         &["Switch to workspace 1", "Next workspace"],
     ),
@@ -132,7 +132,7 @@ const WAYS: &[Way] = &[
     way(
         "close window, close windows, close app, close apps, close program, quit app, quit program, exit app, exit program, quit application, close \
          application, closes window, window go away, window disappear, window gone, rid window, rid app, shut window, close something, close this, closes app, closes apps, closes windows",
-        "application active focused exit quit away disappear gone rid shut",
+        "hang hangs hanging frozen freezes stuck crashed responding respond not isn't doesn't won't application active focused exit quit away disappear gone rid shut",
         "",
         &["Close window"],
     ),
@@ -371,14 +371,14 @@ const WAYS: &[Way] = &[
         &[],
     ),
     way(
-        "change volume, adjust volume, control volume, turn volume, volume up, volume down, raise volume, lower volume, increase volume, decrease volume, volume keys, change sound, turn sound up, turn sound down",
-        "change adjust control turn raise lower increase decrease up down higher louder quieter sound volume set",
+        "change volume, adjust volume, control volume, turn volume, volume up, volume down, raise volume, lower volume, increase volume, decrease volume, volume keys, change sound, turn sound up, turn sound down, louder, quieter, more sound, more volume, less sound, less volume",
+        "more less softer music change adjust control turn raise lower increase decrease up down higher louder quieter sound volume set",
         "The volume keys do that. Or type how loud, such as: volume 40",
         &[],
     ),
     way(
-        "change brightness, adjust brightness, control brightness, turn brightness, brightness up, brightness down, raise brightness, lower brightness, increase brightness, decrease brightness, brightness keys",
-        "change adjust control turn raise lower increase decrease up down higher set level",
+        "change brightness, adjust brightness, control brightness, turn brightness, brightness up, brightness down, raise brightness, lower brightness, increase brightness, decrease brightness, brightness keys, screen brighter, screen dimmer, screen darker, more light screen, less light screen, screen less bright, screen more bright",
+        "more less bright brighter dimmer darker light change adjust control turn raise lower increase decrease up down higher set level",
         "The brightness keys do that. Or type how bright, such as: brightness 40",
         &[],
     ),
@@ -422,7 +422,7 @@ const SAME: &[(&str, &str)] = &[
     ("start starts launch launches run runs opens", "open"),
     ("windows", "window"),
     ("workspaces", "workspace"),
-    ("desktops", "desktop"),
+    ("desktops desk desks", "desktop"),
     ("screens", "screen"),
     ("monitors display displays", "monitor"),
     ("wallpapers background backgrounds", "wallpaper"),

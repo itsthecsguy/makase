@@ -29,6 +29,8 @@ pub const CARDS: &[Card] = &[
     asks("ask.uptime", "How long the computer has been on", &[]),
     asks("ask.processor", "Which processor this computer has", &[]),
     asks("ask.name", "What this computer and its user are called", &[]),
+    asks("ask.model", "Which computer this is", &[]),
+    asks("ask.parts", "What is in this computer", &[]),
     asks("ask.kernel", "Which version of Linux this is", &[]),
     asks("ask.output", "Where the sound comes out", &["sound"]),
     asks("ask.input", "Which microphone is in use", &["microphone"]),

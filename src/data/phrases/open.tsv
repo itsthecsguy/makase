@@ -70,11 +70,11 @@ open.private	may	[i want to|let me] go [incognito|private]
 open.activity	say	<at> <a> [task manager|activity monitor|system monitor|process list|resource monitor]
 open.activity	say	[show|show me|see|list] (me|all) (the) running [programs|apps|processes]
 open.activity	say	[show me what is|show me what's|show what is|show what's] running
-open.activity	may	[what is|what's|whats] running (right now|on this computer|on my computer)
+open.activity	may	[what is|what's|whats] running (right now|on this computer|on my computer|in the background|in the back)
 open.activity	may	[what is|what's|whats] [using|eating|hogging|taking up] (all) <my> [cpu|memory|ram|processor]
 open.activity	may	[task manager|activity monitor|system monitor]
 open.activity	say	[i want|bring up|pull up] <a> [task manager|activity monitor|system monitor]
-open.activity	say	[what|which] [programs|apps|processes] are running
+open.activity	say	[what|which] [programs|apps|processes] are running (in the background)
 open.activity	may	(why is|what makes|what's making) <my> <computer> (so) slow
 open.activity	may	what's slowing (down) <my> <computer> (down)
 open.activity	may	what (is|makes) <my> fan (so) loud

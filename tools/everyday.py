@@ -197,6 +197,8 @@ TOLD = {
     "ask.uptime": ["has been on for"],
     "ask.processor": ["processor"],
     "ask.name": ["is called"],
+    "ask.model": ["this computer is a"],
+    "ask.parts": ["this computer is a"],
     "ask.kernel": ["kernel is"],
     "ask.output": ["sound comes out of"],
     "ask.input": ["microphone in use"],
@@ -350,6 +352,7 @@ esac
 """,
     "grep": """
 case "$*" in
+  *dmi*) printf '%s\\n' '/sys/class/dmi/id/sys_vendor:Framework' '/sys/class/dmi/id/product_name:Laptop 13' ;;
   *hwmon*) printf '%s\\n' /sys/class/hwmon/hwmon3/name:coretemp /sys/class/hwmon/hwmon3/temp1_input:54000 ;;
   *) exec /usr/bin/grep "$@" ;;
 esac

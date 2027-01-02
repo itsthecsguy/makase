@@ -680,7 +680,7 @@ charge.limit	say	protect <my> battery
 charge.limit	say	[don't|do not|never] charge <my> battery [all the way|fully|to the top|completely]
 charge.limit	say	[don't|do not] overcharge <my> [battery|<computer>]
 charge.limit	say	[save|spare|preserve|look after|take care of] <my> battery health
-charge.limit	may	[make <my> battery live longer|battery care|battery health]
+charge.limit	may	[make <my> battery live longer|battery care]
 charge.limit	say	[stop|don't] [overcharging|charging fully|charge fully|charge all the way] (<my> battery|<my> <computer>)
 charge.limit	say	<my> battery [should|must] [not|never] [charge|be charged] [fully|all the way|to the top]
 charge.limit	may	[save|protect|spare|baby] my battery [from wear|for the long run|long term]

@@ -182,7 +182,11 @@ fn without_end(text: &str) -> &str {
         "without using the mouse",
     ];
     let mut text = text;
-    while let Some(rest) = ENDS.iter().find_map(|end| text.strip_suffix(end)?.strip_suffix(' ')).filter(|rest| rest.contains(' ')) {
+    while let Some(rest) = ENDS
+        .iter()
+        .find_map(|end| text.strip_suffix(end)?.strip_suffix(' '))
+        .filter(|rest| rest.contains(' ') || ["time", "date", "battery"].contains(rest))
+    {
         text = rest;
     }
     text
@@ -388,9 +392,47 @@ fn without_manners(text: &str) -> Option<String> {
             Some([&[words[at]], &words[1..at], &words[at + 1..]].concat().join(" "))
         }
         // "Do you know the time"
-        ["the" | "my", _, ..] if ["know", "ask", "out"].iter().any(|verb| text[..text.len() - rest.len()].trim_end().ends_with(verb)) => Some(format!("what is {rest}")),
+        ["the" | "my", _, ..]
+            if ["know", "ask", "out", "tell me"]
+                .iter()
+                .any(|verb| text[..text.len() - rest.len()].trim_end().ends_with(verb)) =>
+        {
+            Some(format!("what is {rest}"))
+        }
         _ => None,
     }
+}
+
+/// The menu of Omarchy that "where do I choose the font" is about, by its id.
+pub fn menu_for(request: &str, what: &str) -> Option<&'static str> {
+    const CHOOSES: &str = "choose change pick select set switch edit configure adjust";
+    // The first that is named counts: the language of the keyboard is the keyboard's.
+    const MENUS: &[(&str, &str)] = &[
+        ("keyboard", "setup.keyboard"),
+        ("browser", "setup.default.browser"),
+        ("links", "setup.default.browser"),
+        ("terminal", "setup.default.terminal"),
+        ("editor", "setup.default.editor"),
+        ("font", "appearance.font"),
+        ("fonts", "appearance.font"),
+        ("theme", "appearance.theme"),
+        ("themes", "appearance.theme"),
+        ("wallpaper", "appearance.background"),
+        ("background", "appearance.background"),
+        ("timezone", "setup.region.timezone"),
+        ("time-zone", "setup.region.timezone"),
+        ("zone", "setup.region.timezone"),
+        ("language", "setup.region.language"),
+        ("default", "setup.default"),
+        ("defaults", "setup.default"),
+    ];
+    let words: Vec<&str> = what.split(' ').collect();
+    let is_asked = plain(request).starts_with("where ") && CHOOSES.split(' ').any(|verb| verb == words[0]);
+    let found = || MENUS.iter().find(|(name, _)| words.contains(name));
+    let is_size = words
+        .iter()
+        .any(|word| ["size", "bigger", "smaller", "color", "shortcut", "shortcuts", "profile"].contains(word));
+    (is_asked && !is_size).then(found).flatten().map(|(_, id)| *id)
 }
 
 fn after<'a>(text: &'a str, starts: &[&str]) -> Option<&'a str> {
@@ -425,6 +467,12 @@ fn chord(text: &str) -> Option<String> {
 
 fn is_key(chord: &str) -> bool {
     chord.rsplit(" + ").next().is_some_and(bind::is_key)
+}
+
+/// "The 3rd".
+fn is_date(word: &str) -> bool {
+    let number = ["st", "nd", "rd", "th"].iter().find_map(|end| word.strip_suffix(end));
+    number.is_some_and(|number| number.parse::<u8>().is_ok_and(|day| (1..=31).contains(&day)))
 }
 
 /// A question that words of the topics turn up in by chance. "What's 17 times
@@ -485,7 +533,7 @@ fn is_beyond(text: &str) -> bool {
             Some(Now) => !said
                 .iter()
                 .map(|word| word.trim_end_matches("'s"))
-                .all(|word| known.contains(&word) || is_slip(word, &known)),
+                .all(|word| known.contains(&word) || is_slip(word, &known) || is_date(word)),
             // Whether they are silenced is no answer to how many there are.
             Some(Switched(Switch::DoNotDisturb)) => text.starts_with("how many") || has("who") || has("from"),
             _ => false,
@@ -549,6 +597,13 @@ pub fn asks_for_weather(question: &str) -> bool {
         "saturday",
         "sunday",
     ]) && matches!(words[..], ["will" | "is", "it", ..] | ["how", _, "will" | "is", "it", ..]);
+    // "How warm is it gonna get" and "will I need a coat" are about later as well.
+    let is_ahead = is_ahead
+        || matches!(
+            words[..],
+            ["how", "cold" | "warm" | "hot" | "cool" | "windy", "is" | "will", "it", "gonna" | "going" | "get" | "be", ..]
+        )
+        || matches!(words[..], ["will" | "do", "i", "need", ..]) && has(&["coat", "jacket", "sunscreen", "scarf", "gloves", "raincoat", "sweater"]);
     (has(WEATHER) || is_elsewhere || is_ahead) && !has(&is_here)
 }
 
@@ -582,7 +637,7 @@ fn is_weather(text: &str) -> bool {
         place => !place.iter().any(|word| is_in(SHOWN, word)),
     };
     match said[..] {
-        ["will", "it", "rain" | "snow", ..] => true,
+        ["will", "it", "rain" | "snow", ..] | ["any", "rain" | "snow", ..] => true,
         ["temperature", "in", ref place @ ..] => !matches!(facts::city(place), Took::No),
         ["weather", "forecast", ref rest @ ..] | ["weather" | "forecast", ref rest @ ..] => match rest {
             rest if is_day(rest) => true,
@@ -725,8 +780,31 @@ pub fn asked(typed: &str) -> Asked {
         "is there a setting to",
         "where do i",
         "where can i",
+        // The order of other languages.
+        "how i can",
+        "how i could",
+        "how i do",
+        "how i",
+        "where i can",
+        "where i",
+        "what i press to",
+        "what i have to press to",
+        "what must i press to",
+        "which key i press to",
     ];
-    if let Some(what) = after(text, &["what do i press for", "what do i hit for", "what should i press for"]).filter(|what| !what.is_empty()) {
+    if let Some(what) = after(
+        text,
+        &[
+            "what do i press for",
+            "what do i hit for",
+            "what should i press for",
+            "what do i have to press for",
+            "what i have to press for",
+            "what i press for",
+        ],
+    )
+    .filter(|what| !what.is_empty())
+    {
         return Asked::KeysFor(what.into());
     }
     // "What is the proper way to shut down"
@@ -1592,6 +1670,9 @@ const NAMED: &[(Topic, &[&str])] = &[
             "desktop environment",
             "which linux",
             "what linux",
+            "operating system",
+            "what os",
+            "which os",
             "distro",
         ],
     ),
@@ -1825,7 +1906,7 @@ pub fn topic(question: &str) -> Option<Topic> {
         return Some(topic);
     }
     // On its own it is a question, and in "what is my screen time" it is not.
-    if ["time", "date"].contains(&text.as_str()) {
+    if ["time", "date", "time and date", "date and time"].contains(&text.as_str()) {
         return Some(Now);
     }
     topic_by(&text).or_else(asks_for_one).or_else(|| {
@@ -1897,6 +1978,18 @@ fn topic_by_form(said: &[&str]) -> Option<Topic> {
         {
             return Some(Now);
         }
+    }
+    // "Is it the 2nd or the 3rd today"
+    if matches!(said, ["is", "it" | "today", "the", day, ..] if is_date(day)) && said.len() <= 8 {
+        return Some(Now);
+    }
+    // "What percent am I on"
+    if matches!(
+        said,
+        ["what" | "which" | "how", "percent" | "percentage" | "many", .., "am", "i", "on" | "at"] | ["what" | "which", "percent" | "percentage", "am", "i", ..]
+    ) && has("percent percentage")
+    {
+        return Some(Battery);
     }
     // "Is it wednesday or thursday today"
     if matches!(said, ["is", "it", _, "or", day] | ["is", "it", _, "or", day, "today"] | ["is", "today", _, "or", day] if day.ends_with("day")) {
@@ -2021,7 +2114,7 @@ const TELLS: &[(Topic, &str)] = &[
     (Shutdown, "when long until till time scheduled planned set pending going go happen by itself automatically shutdown"),
     (Mode, "theme"),
     (Vpn, "connected connection"),
-    (Version, "installed release number desktop environment linux distro"),
+    (Version, "operating os installed release number desktop environment linux distro"),
     (Browser, "default main web opens link links click when pages sites"),
     (Terminal, "default main emulator"),
     (Editor, "default main text code"),
@@ -2103,7 +2196,7 @@ fn beside(text: &str, topic: Topic) -> Vec<&str> {
     let is_one = matches!(topic, Layout | Transparency) && ["this window", "this app", "the current window"].iter().any(|one| text.contains(one));
     let is_known = |word: &str| {
         let is_listed = known.contains(&word) || stems.contains(&stem(word)) || is_slip(word, &known);
-        let is_number = word.chars().all(|c| c.is_ascii_digit() || "%.:x".contains(c));
+        let is_number = word.chars().all(|c| c.is_ascii_digit() || "%.:x".contains(c)) || topic == Now && is_date(word);
         !asks_more(word) && (is_listed || is_number) && !(is_one && word == "this")
     };
     text.split(' ').filter(|word| !is_known(word)).collect()
@@ -2196,7 +2289,7 @@ pub fn as_far_as(question: &str, topic: Topic, told: &str) -> String {
     {
         return "Makase cannot tell that.".into();
     }
-    if topic == Battery && told.ends_with(" left.") && text.starts_with("is ") && ["charging", "plugged"].iter().any(|word| text.contains(word)) {
+    if topic == Battery && told.ends_with(" left.") && (text.starts_with("is ") || text.contains(" is ")) && ["charging", "plugged"].iter().any(|word| text.contains(word)) {
         return format!("It is not charging. {told}");
     }
     // What is off has no connection, so that is told too.
