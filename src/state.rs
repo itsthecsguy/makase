@@ -161,6 +161,8 @@ fn without_end(text: &str) -> &str {
         "on this thing",
         "on here",
         "in here",
+        "up here",
+        "over here",
         "on omarchy",
         "in omarchy",
         "on linux",

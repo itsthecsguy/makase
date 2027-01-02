@@ -339,9 +339,9 @@ ring	list	[call|phone|ring|text|message]
 kin	list	[mum|mom|mother|dad|father|parents|brother|sister|son|daughter|wife|husband|friend|friends|family|boss|team|client|office|colleague|aunt|uncle|cousin|grandma|grandpa]
 ask.city	may	<callto> <ring> {city} (now|right now|yet|already)
 ask.city	may	<callto> <ring> [my|the|our] <kin> in {city} (now|right now|yet|already)
-ask.uptime	may	was [it|<my> <computer>] [restarted|rebooted|turned off|shut down] (today|yesterday|this week|last night|recently|overnight)
+ask.uptime	may	was [it|<my> <computer>] [restarted|rebooted] (today|yesterday|this week|last night|recently|overnight)
 ask.uptime	say	how many [days|hours|weeks] since [i|it|<my> <computer>] last [restarted|rebooted|booted|restart|reboot]
-ask.wifi	say	is <my> [signal|connection|reception|wi-fi signal] any good (here|in here|up here|down here|over here)
+ask.wifi	say	is <my> [signal|connection|reception|wi-fi signal] any good (here|in here)
 ask.day	say	if i [sleep|work|talk|nap|play|study|drive|walk|read|wait|cook|run] {when} what time [is it|will it be|is that] (then)
 ask.city	say	what time is it [at|for|with] [my|our] <kin> in {city} (now|right now)
 ask.weather	may	do i need [a raincoat|a scarf|a hat|boots|sunscreen|warm clothes|an extra layer] (now|outside|today)
