@@ -6990,6 +6990,8 @@ open.search	may	look for {text}
         assert_eq!(read("mute and wake me at 4 and lock it"), Some((3, Evidence::Guess)));
         assert_eq!(read("mute everything and remind me in 15 minutes to call the vet"), Some((2, Evidence::Likely)));
         assert_eq!(read("pasta, 11 minutes"), Some((1, Evidence::Guess)));
+        assert_eq!(read("use a 24 hour clock"), None);
+        assert_eq!(read("12 hour clock with am and pm"), None);
         // One reminder alone is for the model.
         assert_eq!(read("remind me in 15 minutes to call the vet and the bank"), None);
         assert_eq!(read("add 10 minutes to the timer"), None);

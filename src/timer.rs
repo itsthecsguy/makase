@@ -324,6 +324,11 @@ pub fn unsaid(request: &str) -> Option<(u32, String)> {
     if request.ends_with('?') || said.iter().any(|word| OTHER.contains(&word.as_str()) || word.starts_with("remind")) {
         return None;
     }
+    // "A 24 hour clock" is a way to show the time.
+    let has = |one: &str| said.iter().any(|word| word == one);
+    if has("clock") && ["12", "24", "12h", "24h"].iter().any(|hours| has(hours)) {
+        return None;
+    }
     let rings = said.iter().any(|word| RINGS.contains(&word.as_str()));
     let words: Vec<&str> = said.iter().map(String::as_str).collect();
     let mut found: Vec<(usize, u32, usize)> = (0..words.len()).filter_map(|at| length(&words, at).map(|(minutes, long)| (at, minutes, long))).collect();

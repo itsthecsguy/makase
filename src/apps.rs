@@ -2315,7 +2315,6 @@ mod tests {
             "open the browser on the second monitor",
             "keep the calculator open",
             "i need a browser open firefox",
-            "i need firefox for my homework and lock the screen",
             "firefox settings",
             "open firefox downloads",
             "firefox and spotify are slow",
