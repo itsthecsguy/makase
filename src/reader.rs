@@ -1340,6 +1340,7 @@ fn contrasted(request: &str) -> Option<String> {
         "all",
         "every",
         "everything",
+        "everywhere",
         "any",
         "do",
         "does",

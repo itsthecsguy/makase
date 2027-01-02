@@ -163,3 +163,5 @@ size.usual	say	everything back to [the usual|the normal|its usual|its normal|nor
 size.usual	may	<my> size of everything back to [normal|what it was|how it was]
 scale.usual	say	(put|set|bring) <my> [scale|scaling|display scale] back (to normal|to what it was|to how it was)
 scale.usual	say	reset <my> [scale|scaling|display scale]
+text.bigger_all	may	<my> <area> <letters> [is|are|looks|look] <far> (too|very) [small|tiny] (<make> it bigger)
+text.smaller_all	may	<my> <area> <letters> [is|are|looks|look] <far> (too|very) [big|large|huge] (<make> it smaller)

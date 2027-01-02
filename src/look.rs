@@ -441,17 +441,39 @@ mod tests {
 
     /// Notes that Makase changed the theme from `before` to another one.
     fn changed_from(before: &str, id: &str, kit: &Kit) {
+        took_down(set_theme(before), id, kit);
+    }
+
+    /// A change that this command takes back.
+    fn took_down(argv: Vec<String>, id: &str, kit: &Kit) {
         let entry = Entry {
             id: id.into(),
             at: 1,
             summary: "Use a light theme".into(),
-            undo: vec![Undo::Run { argv: set_theme(before) }],
+            undo: vec![Undo::Run { argv }],
             back: Vec::new(),
             setup: false,
             window: None,
             failed: 0,
         };
         journal::record_applied(&kit.paths, entry, &[]).unwrap();
+    }
+
+    #[test]
+    fn the_size_goes_back_to_what_it_was_before() {
+        let kit = desktop(STOCK, "Nord");
+        kit.sys.reply("omarchy display text size", "text size: 15 px\n");
+        // Nobody knows the scale of this screen, and the letters have a usual size.
+        assert!(picked(Pick::UsualScale, &kit).starts_with("Makase has not changed the scale."));
+        assert_eq!(picked(Pick::UsualSize, &kit), "display text size reset");
+        took_down(words(&["hyprland", "monitor", "scaling", "1.25"]), "a1", &kit);
+        assert_eq!(picked(Pick::UsualSize, &kit), "hyprland monitor scaling 1.25");
+        took_down(words(&["display", "text", "size", "13"]), "a2", &kit);
+        assert_eq!(picked(Pick::UsualSize, &kit), "display text size 13");
+        assert_eq!(picked(Pick::UsualScale, &kit), "hyprland monitor scaling 1.25");
+        let kit = desktop(STOCK, "Nord");
+        kit.sys.reply("omarchy display text size", "text size: 12 (default) px\n");
+        assert!(picked(Pick::UsualSize, &kit).starts_with("Makase has changed no size"));
     }
 
     #[test]
