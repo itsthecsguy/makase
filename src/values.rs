@@ -203,7 +203,19 @@ pub fn wishes(request: &str, here: &Here) -> Option<(Vec<String>, bool)> {
         .collect();
     let mut orders: Vec<String> = Vec::new();
     let (mut complains, mut guess) = (false, false);
+    let mut done = 0;
     for (at, (joined, piece)) in pieces.iter().enumerate() {
+        if at < done {
+            continue;
+        }
+        // "The sound comes out of the tv, i want the headphones" is one order in two.
+        if let Some(order) = pieces.get(at + 1).and_then(|(_, next)| output(&[piece.clone(), next.clone()])) {
+            if complaint(piece, false).is_none() && pieces.get(at + 1).is_some_and(|(_, next)| complaint(next, true).is_none()) {
+                orders.push(order);
+                done = at + 2;
+                continue;
+            }
+        }
         // "It's too bright and mute the sound" has an order that is none of a value.
         // Behind a comma what is wrong may be why: "it's too loud, close Spotify".
         let beside = (*joined || pieces.get(at + 1).is_some_and(|(joined, _)| *joined)) && has(ORDERS, &piece[0]) && !any("it that them this", piece);
@@ -1726,6 +1738,10 @@ mod tests {
             ),
             ("the screen is too bright and mute the sound", "dim the screen + mute the sound"),
             ("music but quiet", "play music + turn the volume down"),
+            (
+                "the cursor is too small and the sound comes out of the tv, i want the headphones",
+                "make the cursor bigger + play the sound on the headphones",
+            ),
             ("too loud and the wrong speakers", "turn the volume down + switch the sound output?"),
             ("back to normal size and normal brightness", "everything back to the usual size + set the brightness to 70%"),
             // One thing, or a reason.
