@@ -737,7 +737,7 @@ mod tests {
         ] {
             assert_eq!(at(typed), wanted, "{typed}");
         }
-        // The seconds that have gone by come off.
+        // It comes within the minute that was asked for, also late in this one.
         assert_eq!(minutes_in("remind me at 5pm to go", (14 * 60 + 46, 45)), "remind me in 134 minutes to go");
         assert_eq!(minutes_in("remind me at 14:47 to go", (14 * 60 + 46, 45)), "remind me in 1 minute to go");
     }
