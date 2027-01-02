@@ -2626,6 +2626,8 @@ fn is_remark(part: &str) -> bool {
         "i am",
         "ive",
         "i have",
+        "i forgot",
+        "i lost",
         "i cant",
         "i cannot",
         "cant",
@@ -3249,10 +3251,14 @@ fn part_of(phrases: &[Phrase], part: &str, before: &[String], here: &Here) -> Op
         Read::Out(why) if why.ends_with("already.") => stays(phrases, part, here),
         _ => None,
     };
-    // In "turn off the gaps and the rounded corners" both go.
-    const TAKES: &[&str] = &["off", "disable", "remove", "rid", "kill", "drop", "hide", "lose", "ditch", "away", "no", "without"];
-    let taken = before.iter().take(4).any(|word| TAKES.contains(&phrase::plain(word).as_str()));
-    let may_go = |reading: &Reading| taken && reading.card.is_some_and(|card| card.way == Way::On && !starts_an_order(&words[0]));
+    // In "turn off the gaps and the rounded corners" both go. "No gaps, rounded
+    // corners" and "hide the bar, rounded corners" ask for the corners.
+    const TAKES: &[&str] = &["off", "disable", "remove", "rid", "kill", "drop", "hide", "lose", "ditch", "away"];
+    const LOOKS: &[&str] = &["gap", "gaps", "border", "borders", "animations", "shadows", "blur", "transparency"];
+    let said = |list: &[&str]| before.iter().any(|word| list.contains(&phrase::plain(word).as_str()));
+    let taken = said(TAKES) && !starts_an_order(&words[0]);
+    let is_wanted = |card: &cards::Card| card.id == "corners.round" && !said(LOOKS) && !words[0].eq_ignore_ascii_case("the");
+    let may_go = |reading: &Reading| taken && reading.card.is_some_and(|card| card.way == Way::On && !is_wanted(card));
     let other_way = |reading: &Reading, off: &Reading| match (reading.card, off.card) {
         (Some(on), Some(off)) => off.way == Way::Off && on.things == off.things,
         _ => false,

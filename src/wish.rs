@@ -13,7 +13,7 @@ const IDLE: &str = "a an the my your our this that these those it its is are be 
     to of on in at for from with by as so would could can will should might may want wanna need wish prefer rather have has get give let make set put \
     turn switch go do use try bit little touch tad notch step slightly somewhat much way far too very really quite pretty super even some any one \
     here there ok okay hey hi ugh omg lol ow wow man dude bro yo um well yeah yes oh ah aah argh god because cause cuz since quick quickly \
-    computer laptop pc machine holy crap shit damn jeez wtf thats thing things kind sort over right rn bc asap time all whole entire been feels looks \
+    computer laptop pc machine holy crap shit damn jeez wtf thats thing things kind sort over rn bc asap time all whole entire been feels looks \
     seems fix adjust mind possible perhaps maybe";
 
 /// What people give as a reason beside a wish. It is taken out first.
@@ -72,7 +72,6 @@ const REASONS: &[&str] = &[
     "tonight",
     "for the evening",
     "for the night",
-    "in the evening",
     "for my eyes",
     "on my eyes",
     "is there",
@@ -104,6 +103,8 @@ const TOGETHER: &[(&str, &str)] = &[
     ("cant see my screen", "brighter screen"),
     ("cant see the screen", "brighter screen"),
     ("rid of", "rid"),
+    ("right now", "now"),
+    ("sick of", "tired"),
     ("shut up", "silence"),
     ("all the way", "entirely"),
     ("as far as it goes", "entirely"),
@@ -128,6 +129,8 @@ const TOGETHER: &[(&str, &str)] = &[
     ("come back", "back"),
     ("came back", "back"),
     ("every kind of", ""),
+    ("theme that is", "theme"),
+    ("theme thats", "theme"),
 ];
 
 /// "Less bright" and "not so bright" are darker, and "too bright" asks for the same.
@@ -148,6 +151,7 @@ const OTHER_WAY: &[(&str, &str)] = &[
     ("gigantic", "smaller"),
     ("small", "bigger"),
     ("tiny", "bigger"),
+    ("microscopic", "bigger"),
     ("little", "bigger"),
     ("wide", "smaller"),
     ("narrow", "bigger"),
@@ -181,7 +185,7 @@ const ON: &str = "on back show enable bring restore return";
 const WINDOWS: &str = "windows window";
 const THEME: &str = "theme themes look style skin colors colours palette appearance";
 const ALL: &str = "everything all desktop";
-const ANOTHER: &str = "another other new different change swap shuffle random next surprise replace rotate cycle refresh else boring ugly awful hideous tired sick bored hate";
+const ANOTHER: &str = "another other new different change swap shuffle random next surprise replace rotate cycle refresh else boring ugly awful hideous tired bored hate";
 const ROUND: &str = "round rounded rounding rounder soft softer curved";
 const SQUARE: &str = "square sharp pointy straight squared sharper";
 const CORNERS: &str = "corner corners edges";
@@ -221,9 +225,11 @@ const RULES: &[Rule] = &[
     rule("light.down", &[&["light"], &["less"], &[SCREEN]], &[]),
     rule("light.down", &[&["darker", "dim dimmer"]], &["down"]),
     rule("light.set=1", &[&[SCREEN, LUM], &["darker darken dim dimmer", LESS], &["entirely"]], &[]),
-    rule("light.set=1", &[&["dimmest darkest lowest minimum"], &[SCREEN, LUM, "setting"]], &[LUM, SCREEN, "level"]),
+    rule("light.set=1", &[&["dimmest darkest"], &[SCREEN, LUM, "setting"]], &[LUM, SCREEN, "level"]),
+    rule("light.set=1", &[&["lowest minimum"], &[LUM]], &[SCREEN, UP_DOWN, "setting"]),
     rule("light.set=100", &[&[SCREEN, LUM], &["brighter bright brighten", MORE], &["entirely"]], &[]),
-    rule("light.set=100", &[&["brightest highest maximum max"], &[SCREEN, LUM, "setting"]], &[LUM, "level"]),
+    rule("light.set=100", &[&["brightest"], &[SCREEN, LUM, "setting"]], &[LUM, "level"]),
+    rule("light.set=100", &[&["highest maximum max"], &[LUM]], &[SCREEN, UP_DOWN, "setting"]),
     rule("night.on", &[&["blue"], &["less reduce cut kill down remove no rid off block lower tone without"]], &[SCREEN, "light"]),
     rule("night.on", &[&["warm warmer amber"], &[SCREEN, "color colour colors colours tint tone light tones"]], &[SCREEN, "more"]),
     rule("night.on", &[&["nightlight", "redshift"], &["on enable start"]], &[]),
@@ -231,7 +237,8 @@ const RULES: &[Rule] = &[
     rule("night.off", &[&["cooler colder normal regular ordinary usual original"], &[SCREEN, "colors colours color colour"]], &[SCREEN, "back bring restore"]),
     rule("night.off", &[&["nightlight", "redshift"], &[OFF, "end"]], &[]),
     rule("theme.dark", &[&["dark darker"], &[THEME, ALL]], &[PLACES, "back bring change"]),
-    rule("theme.light", &[&["light lighter bright brighter"], &[THEME]], &[ALL, PLACES, "back bring change"]),
+    rule("theme.light", &[&["light lighter"], &[THEME]], &[ALL, PLACES, "back bring change"]),
+    rule("theme.light", &[&["bright brighter"], &["theme themes look"]], &[ALL, PLACES, "back bring change"]),
     rule("theme.light", &[&["light lighter"], &["everything desktop"]], &[PLACES, "back"]),
     rule("theme.light", &[&["dark"], &["theme"], &["off no without"]], &[]),
     rule("theme.dark", &[&["light bright"], &["theme"], &["off no without"]], &[]),
@@ -255,8 +262,8 @@ const RULES: &[Rule] = &[
     rule("corners.sharp", &[&[ROUND], &[CORNERS, "rounding"], &[OFF]], &[WINDOWS]),
     rule("corners.sharp", &[&["corner", "corners"], &["off"]], &[]),
     rule("corners.round", &[&[ROUND], &[CORNERS, "windows"]], &[WINDOWS]),
-    rule("glass.on", &[&[CLEAR], &["windows"]], &["on"]),
-    rule("glass.off", &[&[SOLID], &["windows"]], &[]),
+    rule("glass.on", &[&[CLEAR], &["windows"]], &["on more"]),
+    rule("glass.off", &[&[SOLID], &["windows"]], &["more"]),
     rule("glass.off", &[&[CLEAR], &["windows"], &[OFF, "less"]], &[]),
     rule("motion.off", &[&["animation animations"], &[OFF, "less"]], &["window windows desktop"]),
     rule("motion.on", &[&["animation animations"], &[ON]], &["window windows desktop"]),
@@ -299,7 +306,11 @@ pub fn read(words: &[&str]) -> Option<&'static str> {
         all[at] == "on" && !["turn", "switch", "back"].contains(&before) && all.get(at + 1).is_some_and(|next| PLACE.contains(next))
     };
     let line = (0..all.len()).map(|at| if is_place(at) { "at" } else { all[at] }).collect::<Vec<_>>().join(" ");
-    let words = turned(&line.split_whitespace().collect::<Vec<_>>())?;
+    let words: Vec<&str> = line.split_whitespace().collect();
+    if tells_what_is(&words) || names_more(&words) {
+        return None;
+    }
+    let words = turned(&words)?;
     if let Some(color) = color(&words) {
         return Some(color);
     }
@@ -315,6 +326,12 @@ pub fn read(words: &[&str]) -> Option<&'static str> {
     found.dedup();
     // The one that says how far goes before the step.
     match found[..] {
+        // To refresh a theme is to load the same one once more.
+        ["theme.any"] if words.contains(&"refresh") => None,
+        // Who wants to see them gets the list.
+        ["theme.any"] if words.contains(&"themes") && ["show", "see", "pick", "choose"].iter().any(|word| words.contains(word)) => Some("theme.pick"),
+        // "Cut the text" is about what it says.
+        ["text.smaller"] if ["less", "cut", "drop"].iter().any(|word| words.contains(word)) && !words.iter().any(|word| word.contains("size")) => None,
         [one] => Some(one),
         ["light.up" | "light.down", far] if far.starts_with("light.set") => Some(far),
         // "No round corners" has a word for each.
@@ -322,6 +339,39 @@ pub fn read(words: &[&str]) -> Option<&'static str> {
         ["glass.on", "glass.off"] => Some("glass.off"),
         _ => None,
     }
+}
+
+/// "My bar is gone" and "I get no notifications" ask for nothing, or for the other way.
+fn tells_what_is(words: &[&str]) -> bool {
+    const STATES: &[&str] = &["gone", "hidden", "away", "silent", "quiet", "muted", "disabled", "none", "on", "off", "back"];
+    const HAS: &[&str] = &["is", "are", "its", "theres", "have", "has", "get", "got", "see", "ive"];
+    words.windows(2).enumerate().any(|(at, pair)| {
+        // "I want to have no borders", and "I have no use for the dock".
+        let is_wanted = at > 0 && ["to", "can", "could", "please", "me"].contains(&words[at - 1]);
+        let is_use = words.get(at + 2).is_some_and(|word| ["need", "use", "wish"].contains(word));
+        (["is", "are", "its"].contains(&pair[0]) && STATES.contains(&pair[1])) || (HAS.contains(&pair[0]) && pair[1] == "no" && !is_wanted && !is_use)
+    })
+}
+
+/// True if a word points at more than the look: what is on the bar, one window,
+/// a picture at hand.
+fn names_more(words: &[&str]) -> bool {
+    let has = |word: &str| words.contains(&word);
+    let skips = |word: &&&str| ["the", "my", "this", "that", "a", "our"].contains(*word);
+    let inside = (1..words.len()).any(|at| {
+        let before = words[..at].iter().rev().find(|word| !skips(word)).copied().unwrap_or_default();
+        ["bar", "dock", "taskbar", "waybar", "topbar"].contains(&words[at]) && ["from", "in", "at", "to", "of", "into"].contains(&before)
+    });
+    let pairs = |first: &[&str], then: &[&str]| words.windows(2).any(|pair| first.contains(&pair[0]) && then.contains(&pair[1]));
+    let paper = ["wallpaper", "background", "picture", "image", "photo"].iter().any(|word| has(word));
+    inside
+        || pairs(&["this", "that"], &["window", "popup", "alert", "notification", "banner"])
+        || (paper && (has("as") || pairs(&["of", "to", "with", "use"], &["this", "that", "it"])))
+        || (has("love")
+            && pairs(
+                &["my", "this", "the"],
+                &["red", "orange", "yellow", "green", "blue", "purple", "pink", "brown", "black", "gray", "grey"],
+            ))
 }
 
 /// The words with "too bright", "less bright" and "not bright" as the way that
@@ -413,7 +463,7 @@ fn color(words: &[&str]) -> Option<&'static str> {
         ("theme.gray", "gray grey"),
     ];
     const MAY: &str =
-        "vibe vibes feel mood am fond love favorite favourite color colour tones something anything more mostly dominant pick choose find show change another new different";
+        "vibe vibes feel mood am fond love favorite favourite nice great lovely good cool color colour tones something anything more mostly dominant pick choose find show change another new different";
     let has = |list: &str, word: &str| list.split_whitespace().any(|one| one == word);
     let hue = |word: &str| COLORS.iter().find(|(_, list)| has(list, word)).map(|(id, _)| *id);
     let mut hues: Vec<&str> = words.iter().filter_map(|word| hue(word)).collect();
@@ -424,6 +474,11 @@ fn color(words: &[&str]) -> Option<&'static str> {
         return None;
     }
     let about = words.iter().any(|word| has(THEME, word) || has("everything desktop", word)) || words.windows(2).any(|pair| pair == ["it", "all"]);
+    // "A dark green theme".
+    let words: Vec<&str> = (0..words.len())
+        .filter(|at| !(["dark", "light", "deep", "pale"].contains(&words[*at]) && words.get(at + 1).is_some_and(|next| hue(next).is_some())))
+        .map(|at| words[at])
+        .collect();
     let rest = |word: &str| hue(word).is_some() || has(IDLE, word) || has(THEME, word) || has(ALL, word) || has(MAY, word);
     (about && words.iter().all(|word| rest(word))).then_some(only)
 }
@@ -467,6 +522,17 @@ mod tests {
             ("orange vibes for my theme", "theme.orange"),
             ("windows with soft corners", "corners.round"),
             ("shush the notifications im in class", "quiet.on"),
+            ("i want to have no borders", "borders.off"),
+            ("i have no use for the dock", "dock.hide"),
+            ("turn on the dock", "dock.show"),
+            ("hide the bar right now", "bar.hide"),
+            ("im sick of this theme", "theme.any"),
+            ("show me some different themes", "theme.pick"),
+            ("lowest brightness", "light.set=1"),
+            ("make my windows a little more see-through", "glass.on"),
+            ("windows a bit less transparent", "glass.off"),
+            ("a dark green theme", "theme.green"),
+            ("i want a theme that is green", "theme.green"),
         ] {
             assert_eq!(card(request), id, "{request}");
         }
@@ -504,6 +570,28 @@ mod tests {
             "put the text back",
             "turn off the screen",
             "turn the light off",
+            "my bar is gone",
+            "there is no bar",
+            "i get no notifications",
+            "the notifications are silent",
+            "remove this from the dock",
+            "get rid of that thing in the bar",
+            "show the dock on the right",
+            "put the bar back on the right",
+            "set it to the highest setting",
+            "maximum screen",
+            "use this picture as my new background",
+            "change the background of this picture",
+            "change my wallpaper to this",
+            "refresh the theme",
+            "i love my green theme",
+            "this is a sick theme",
+            "dark theme in the evening",
+            "cut this text",
+            "less text",
+            "brighter colors",
+            "snooze this alert",
+            "remove the border of this window",
         ] {
             assert_eq!(card(request), "none", "{request}");
         }
