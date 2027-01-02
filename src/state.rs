@@ -20,7 +20,7 @@ use crate::hypr;
 use crate::look;
 use crate::media::clean;
 use crate::outside;
-use crate::request::{is_near, is_no_word, is_slip, spoken_minutes};
+use crate::request::{is_near, is_no_word, is_slip};
 use crate::settings;
 use crate::slot::Took;
 use crate::switch::{flag, Switch};
