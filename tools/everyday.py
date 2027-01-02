@@ -151,6 +151,15 @@ FIXED = {
     "keys.show": "menu summon learn.keybindings",
     "reminders.show": "reminder show",
     "reminders.clear": "reminder clear",
+    "net.qr": "menu summon setup.network.qr",
+    "band.auto": "network band auto",
+    "band.2": "network band 2.4",
+    "band.5": "network band 5",
+    "band.6": "network band 6",
+    "dns.cloudflare": "dns Cloudflare",
+    "dns.google": "dns Google",
+    "dns.usual": "dns DHCP",
+    "dns.own": "menu summon setup.network.dns.custom",
 }
 
 # What the answer about a topic has in it. One of the words is enough.
@@ -204,6 +213,14 @@ TOLD = {
     "ask.input": ["microphone in use"],
     "ask.devices": ["bluetooth"],
     "ask.updates": ["update", "up to date"],
+    "ask.saved_wifi": ["saved"],
+    "ask.near_wifi": ["in range"],
+    "ask.cable": ["cable"],
+    "ask.vpns": ["work"],
+    "ask.tailscale": ["tailscale is"],
+    "ask.router": ["the router is"],
+    "ask.mac": ["hardware address"],
+    "ask.paired": ["paired over bluetooth"],
     # This desktop kept none.
     "ask.notification": ["kept no notification"],
 }
@@ -287,12 +304,23 @@ esac
 case "$*" in
   "radio wifi") way enabled disabled ;;
   *"connection show --active") way '8a1c3a52-0000-4000-8000-000000000001:vpn:work' '' ;;
+  *"TIMESTAMP,NAME connection show")
+    way '8a1c3a52-0000-4000-8000-000000000001:vpn:yes:1767000000:work' '8a1c3a52-0000-4000-8000-000000000001:vpn:no:1767000000:work'
+    echo '8a1c3a52-0000-4000-8000-000000000002:802-11-wireless:yes:1767000300:Home'
+    echo '8a1c3a52-0000-4000-8000-000000000003:802-11-wireless:no:1766000000:Office'
+    echo '8a1c3a52-0000-4000-8000-000000000004:802-11-wireless:no:1765000000:Cafe Luna'
+    echo '8a1c3a52-0000-4000-8000-000000000005:802-11-wireless:no:1764000000:Sam iPhone'
+    echo '8a1c3a52-0000-4000-8000-000000000006:802-3-ethernet:no:1763000000:Wired connection 1' ;;
+  *"device wifi list"*) printf '%s\n' '*:70:WPA2:Home' ' :55:WPA2 WPA3:Office' ' :40::City Free WiFi' ' :20:WPA2:Neighbour 5' ;;
+  *"DEVICE,TYPE,STATE device") printf '%s\n' wlan0:wifi:connected enp3s0:ethernet:disconnected lo:loopback:unmanaged ;;
+  *HWADDR*) printf '%s\n' GENERAL.TYPE:wifi GENERAL.HWADDR:3C:58:C2:10:20:30 GENERAL.TYPE:ethernet GENERAL.HWADDR:3C:58:C2:10:20:31 ;;
   *"device wifi"*) echo '*:70:wlan0:Home' ;;
   *" device") printf 'wifi\nethernet\n' ;;
 esac
 """,
     "busctl": """
 case "$*" in
+  *GetManagedObjects*) way "$(sed 's/"now"/false/' "$work/bluez")" "$(sed 's/"now"/true/' "$work/bluez")" ;;
   *--list*) echo 'org.mpris.MediaPlayer2.spotify 4130 spotify' ;;
   *" Position") echo '{"type":"x","data":60000000}' ;;
   *" PlaybackStatus") way '{"type":"s","data":"Playing"}' '{"type":"s","data":"Paused"}' ;;
@@ -380,10 +408,24 @@ case "$*" in
   info*) printf 'Name: Sony WH-1000XM4\\n\\tBattery Percentage: 0x50 (80)\\n' ;;
 esac
 """,
+    "tailscale": """
+way '{"BackendState":"Stopped"}' '{"BackendState":"Running"}'
+""",
     "omarchy-update-available": "echo 'omarchy 4.6.2-1 -> 4.6.3-1'\n",
     "lspci": "echo '00:02.0 VGA compatible controller: Intel Corporation Iris Xe Graphics (rev 01)'\n",
     "ip": """echo '[{"dst":"1.1.1.1","gateway":"192.168.1.1","dev":"wlan0","prefsrc":"192.168.1.23"}]'\n""",
 }
+
+
+def bluez():
+    """What BlueZ knows, as `busctl` prints it. The ones with "now" are connected while Bluetooth is on."""
+    def one(number, name, icon, paired=True, connected=False):
+        about = {"Address": f"00:11:22:33:44:{number}", "Alias": name, "Icon": icon, "Paired": paired, "Connected": connected}
+        return {"org.bluez.Device1": {key: {"data": value} for key, value in about.items()}}
+    all = [one(55, "Sony WH-1000XM4", "audio-headset", connected="now"), one(56, "MX Master 3S", "input-mouse", connected="now"), one(57, "JBL Flip 6", "audio-card"),
+           one(58, "Keychron K2", "input-keyboard"), one(59, "Xbox Wireless Controller", "input-gaming"), one(60, "Living Room TV", "audio-card", paired=False)]
+    objects = {f"/org/bluez/hci0/dev_{n}": about for n, about in enumerate(all)}
+    return {"type": "a{oa{sa{sv}}}", "data": [{"/org/bluez/hci0": {"org.bluez.Adapter1": {}}, **objects}]}
 
 
 # What the sound can come out of.
@@ -503,6 +545,7 @@ def desktop(work, themes=None, fonts=None):
     (work / "fonts").write_text("".join(f"{name}\n" for name in fonts))
     (work / "monitors").write_text(json.dumps(monitors()))
     (work / "sinks").write_text(json.dumps(SINKS))
+    (work / "bluez").write_text(json.dumps(bluez()))
     (work / "sources").write_text(json.dumps(SOURCES))
     head = f'#!/usr/bin/env bash\nroot="{root}" work="{work}"\nis_b() {{ [ "$(cat "$work/state")" = b ]; }}\nway() {{ if is_b; then echo "$2"; else echo "$1"; fi; }}\n'
     for name, lines in PROGRAMS.items():

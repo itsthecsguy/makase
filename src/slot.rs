@@ -3,7 +3,7 @@
 use crate::apps;
 use crate::cards::{Here, Slot, Value};
 use crate::request;
-use crate::{days, facts, fast, screen, sums, timers};
+use crate::{days, facts, fast, net, screen, sums, timers};
 
 pub enum Took {
     No,
@@ -302,6 +302,10 @@ pub fn take(slot: Slot, words: &[&str], here: &Here) -> Took {
         Slot::City => facts::city(words),
         Slot::Sum => sums::sum(words),
         Slot::When => days::when(words),
+        Slot::Network => net::network(words, here.sys),
+        Slot::Vpn => net::vpn(words, here.sys),
+        Slot::Device { connected } => net::paired_device(words, connected, here.sys),
+        Slot::Name => net::unknown(words),
     }
 }
 

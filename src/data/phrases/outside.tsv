@@ -571,7 +571,7 @@ sound.next	may	[use|switch to|change to|try|go to|play on|play it on|play throug
 # Wi-Fi and VPN
 net.wifi_off	say	<off> <my> wifi
 net.wifi_off	say	[turn|switch] <my> wifi off
-net.wifi_off	say	[disconnect|disconnect from] <my> wifi
+net.wifi_off	say	[disconnect|disconnect from] (the|my|your) wifi
 net.wifi_off	say	wifi off
 net.wifi_off	may	[<off>|disconnect|disconnect from] <my> internet
 net.wifi_off	may	[turn|switch] <my> internet off
@@ -580,11 +580,11 @@ net.wifi_off	say	[turn|switch] <my> wireless off
 net.wifi_off	say	[kill|stop] <my> <wf>
 net.wifi_off	say	(go|take me) offline
 net.wifi_off	may	i want to [be|go|get] offline
-net.wifi_off	say	[cut|drop|kill|disconnect] <my> [<wf>|<wf> connection]
+net.wifi_off	say	[cut|drop|kill|disconnect] (the|my|your) [<wf>|<wf> connection]
 net.wifi_off	say	disconnect (me) from (the|my) [<wf>|network|internet]
-net.wifi_off	say	[get|take|kick] me off [the|my|this] [<wf>|network|internet]
+net.wifi_off	say	[get|take|kick] me off [the|my] [<wf>|network|internet]
 net.wifi_off	say	[i don't want|i don't need] <wf>
-net.wifi_off	say	disconnect <my> [wireless|wifi|wireless network|wifi network|wifi connection|wireless connection]
+net.wifi_off	say	disconnect (the|my|your) [wireless|wifi|wireless network|wifi network|wifi connection|wireless connection]
 net.wifi_off	say	<off> <my> wireless [network|connection]
 net.wifi_on	say	<on> <my> wifi
 net.wifi_on	say	[turn|switch] <my> wifi (back) on

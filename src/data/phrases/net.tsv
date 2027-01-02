@@ -1,0 +1,377 @@
+# The phrases of src/cards/net.rs, and more of them for Wi-Fi and Bluetooth themselves.
+# Three columns with tabs: card, say or may, phrase. src/phrase.rs says how to write one.
+net	list	[wifi|wireless|network|wifi network|wireless network|wifi connection|wireless connection|network connection|connection|hotspot|access point]
+wf	list	[wifi|wireless|wifi network|wireless network]
+nets	list	[wifi networks|wireless networks|wifis|networks|wifi|hotspots|access points|wifi connections|network connections|wifi network]
+blue	list	[bluetooth|blue tooth|bt]
+start	list	[start|start up|launch|power on|power up|boot up|fire up|wake up|engage|flip on|flick on|throw on|pop on|put on]
+halt	list	[shut off|shut down|power down|power off|kill|stop|cut|deactivate|flip off|flick off|put off|close|take down|bring down]
+join	list	[join|connect to|connect me to|connect this laptop to|connect my laptop to|connect the laptop to|connect|get on|get onto|get me on|get me onto|hop on|hop onto|log on to|log onto|log into|log in to|log me into|sign in to|sign into|switch to|switch over to|change to|move to|move me to|use|go to|go on|put me on|reconnect to|reconnect|hook up to|link to|attach to]
+drop	list	[leave|disconnect from|disconnect|drop|drop off|get off|get me off|take me off|log off|log out of|sign out of|exit|quit|detach from|unlink from|kick me off]
+quit	list	[leave|log off|log out of|sign out of|exit|quit|detach from|unlink from|drop off]
+this	list	[this|the current|this current|the same]
+lose	list	[forget|forget about|delete|remove|erase|get rid of|wipe|clear|unsave|drop]
+cable	list	[ethernet|wired|ethernet connection|wired connection|wired network|lan|lan connection|cable connection|cable network|network cable|ethernet cable|lan cable|wired internet|wired link|ethernet port]
+seen	list	[nearby|near me|near here|around|around me|around here|here|in range|within range|available|close by|in reach|i can see|i can join|i can use|i can connect to|to join|to connect to|in the area|from here]
+gadgets	list	[bluetooth devices|bluetooth things|bluetooth gadgets|devices over bluetooth|devices on bluetooth|devices by bluetooth|bluetooth stuff|bluetooth accessories|bluetooth gear]
+look	list	[scan|scan for|look for|search for|find|discover|check for|hunt for|seek]
+list	list	[show|show me|list|list all|tell me|give me|display|what are|which are|see|let me see|i want to see|view|name]
+ts	list	[tailscale|tail scale|my tailnet|the tailnet|tailnet]
+band2	list	[2.4|2.4ghz|2.4 ghz|2.4 gigahertz|2.4g|2ghz|2 ghz|24ghz]
+band5	list	[5ghz|5 ghz|5 gigahertz|5g|five gigahertz|five ghz|5]
+band6	list	[6ghz|6 ghz|6 gigahertz|6g|six gigahertz|six ghz|6]
+
+# Wi-Fi itself
+net.wifi_on	say	<start> <my> [wifi|wireless|wifi radio|wifi adapter|wifi card]
+net.wifi_on	say	get <my> wifi [turned on|switched on|running|up and running|going|enabled|working|started]
+net.wifi_on	say	have <my> wifi [turned on|switched on|enabled]
+net.wifi_on	say	<my> [wifi|wireless] [should be|needs to be|has to be|must be|ought to be] on
+net.wifi_on	say	i [want|need|would like] <my> [wifi|wireless] (to be) [on|enabled|switched on|turned on]
+net.wifi_on	say	<on> <my> wifi [radio|adapter|card|chip|antenna]
+net.wifi_on	say	[turn|switch|flip|flick|put|power] <my> [wifi|wireless|wifi radio|wifi adapter|wifi card] (back) on
+net.wifi_on	say	[make|let] <my> wifi (be|come|go) (back) on
+net.wifi_on	say	wifi [enable|enabled|start|activate]
+net.wifi_off	say	<halt> <my> [wifi|wireless|wifi radio|wifi adapter|wifi card]
+net.wifi_off	say	get <my> wifi [turned off|switched off|disabled]
+net.wifi_off	say	have <my> wifi [turned off|switched off|disabled]
+net.wifi_off	say	<my> [wifi|wireless] [should be|needs to be|has to be|must be|ought to be] off
+net.wifi_off	say	i [want|need|would like] <my> [wifi|wireless] (to be) [off|disabled|switched off|turned off] (for now)
+net.wifi_off	say	<off> <my> wifi [radio|adapter|card|chip|antenna]
+net.wifi_off	say	[turn|switch|flip|flick|put|power|shut] <my> [wifi|wireless|wifi radio|wifi adapter|wifi card] off (for now)
+net.wifi_off	say	wifi [disable|disabled|stop|deactivate]
+net.wifi_flip	say	[toggle|flip|switch over|invert] <my> [wifi|wireless|wifi radio]
+net.wifi_flip	say	[toggle|flip] wifi [on or off|on and off|state|switch]
+net.wifi_flip	say	wifi toggle
+net.wifi_flip	say	<on> or <off> <my> wifi
+
+# Networks that are saved
+net.join	say	<join> <my> {network} <wf>
+net.join	say	<join> <my> <wf> {network}
+net.join	say	<join> <my> <wf> [called|named] {network}
+net.join	say	<join> <my> network (called|named) {network}
+net.join	say	<join> <my> {network} [network|hotspot]
+net.join	say	<join> <my> hotspot (called|named) {network}
+net.join	say	<join> <my> [saved|known] [<wf>|network|networks] {network}
+net.join	say	<join> {network} [on|over|via|through|by|using] wifi
+net.join	say	<on> wifi {network}
+net.join	say	[choose|pick|select] <my> [<wf>|network] {network}
+net.join	say	[choose|pick|select] {network} [for|as] <my> [<wf>|network]
+net.join	say	use {network} [for|as] <my> [internet|wifi|network]
+net.join	say	wifi {network}
+net.join	say	<join> {network} instead of this [wifi|network|one]
+net.join	may	<join> {network}
+net.join	may	<join> {network} (again|now|instead)
+net.join	may	i want to be on {network}
+net.join	may	[get me|put me] online (with|on|over|via|through) {network}
+net.join	may	<join> <my> {network} <wf> instead
+net.find	say	<join> <my> <wf> [called|named] {name}
+net.find	say	<join> <my> network [called|named] {name}
+net.find	say	<join> <my> [saved|known] [<wf>|network] {name}
+net.find	say	<join> <my> hotspot [called|named] {name}
+net.find	say	[join|connect to|connect me to|log into|log onto|get me on|get me onto|get on|switch to|hop on|hop onto] <my> {name} [<wf>|network|hotspot]
+net.find	may	[join|connect to|connect me to|log into|log onto|get me on|get on|switch to] [wifi|network|hotspot] {name}
+net.find	may	[join|connect to|connect me to|log into|log onto] the [wifi|network|hotspot] {name}
+net.leave	say	<drop> [this|the current|this current] <net>
+net.leave	say	<quit> [the|my] <net>
+net.leave	say	<drop> [the|my|this] hotspot
+net.leave	say	<drop> [this|the|my|the current] <net> (but|and) [keep wifi on|leave wifi on|keep it on|leave it on|stay on]
+net.leave	say	[kick|drop] me off [this|the current] <net>
+net.leave	say	[i want off|let me off] [this|the] <net>
+net.leave	say	stop using [this|the current] <net>
+net.leave_from	say	<drop> <my> {network} (<wf>|network|hotspot)
+net.leave_from	say	<drop> <my> [<wf>|network|hotspot] (called|named) {network}
+net.leave_from	say	[get|take|kick|drop] me off <my> {network} (<wf>|network|hotspot)
+net.leave_from	say	stop using <my> {network} (<wf>|network|hotspot)
+net.forget	say	<lose> <my> {network} [<wf>|network|hotspot]
+net.forget	say	<lose> <my> [<wf>|network|hotspot] (called|named) {network}
+net.forget	say	<lose> <my> [saved|known|stored|remembered] [<wf>|network|networks] {network}
+net.forget	say	<lose> {network} from <my> [saved|known|stored|remembered] <nets>
+net.forget	say	<lose> {network} from <my> <nets>
+net.forget	say	<lose> the (saved|stored) [password|login|details] [for|of] <my> {network} (<wf>|network)
+net.forget	say	[stop remembering|don't remember|no longer remember] <my> {network} (<wf>|network)
+net.forget	may	<lose> {network}
+net.forget_this	say	[forget|delete|erase|unsave|wipe] [this|the current] [<wf>|network|hotspot] (i'm on|i am on|we're on|i'm connected to) (now)
+net.forget_this	say	[forget|unsave|stop remembering|don't remember] this [<wf>|network|hotspot]
+net.forget_this	say	remove this [<wf>|network|hotspot] from <my> (saved|known) <nets>
+ask.saved_wifi	say	[what|which] <nets> [have i saved|did i save|are saved|are stored|are known|are remembered|do i have saved|i have saved|have i stored|do i know]
+ask.saved_wifi	say	[what|which] <nets> [does|did|has] <my> [<computer>|system] [know|remember|have saved|saved|remembered|stored] (already)
+ask.saved_wifi	say	<list> (all) (of) <my> [saved|known|stored|remembered|old|previous|past] <nets>
+ask.saved_wifi	say	<list> (all) (of) <my> <nets> (that) [i saved|i have saved|i've saved|are saved|are stored|are remembered|are known|this computer knows|this laptop knows|i have joined|i've joined|i've used|i have used]
+ask.saved_wifi	say	[what|which] <nets> [have i|did i|has this laptop|has this computer] [connected to|joined|used|been on|been connected to] (before|so far|in the past)
+ask.saved_wifi	say	[what|which] [are] <my> [saved|known|stored|remembered] <nets>
+ask.saved_wifi	say	[saved|known|stored|remembered] <nets>
+ask.saved_wifi	say	[what|which] <nets> [are|is] [saved|stored|known|remembered] (here|on this laptop|on this computer|on this machine)
+ask.saved_wifi	say	how many <nets> [are saved|are known|have i saved|do i have saved|does this laptop know|are stored|does it remember]
+ask.saved_wifi	say	is there a list of <my> [saved|known] <nets>
+
+# Networks in range
+ask.near_wifi	say	[what|which] <nets> [are|is] (there) <seen>
+ask.near_wifi	say	[what|which] <nets> [can|could] i [see|join|use|connect to|get|pick up|reach] (from here|here|right now|now)
+ask.near_wifi	say	[what|which] <nets> does <my> <computer> [see|find|pick up]
+ask.near_wifi	say	[is there|are there|do i have] [a stronger|a better|a faster|any stronger|any better] <nets> (<seen>)
+ask.near_wifi	say	[what|which] is the [strongest|best|nearest|closest] [<wf>|network|signal] (<seen>)
+ask.near_wifi	say	[what|which] <nets> [is|are] [the strongest|strongest|the best|best] (<seen>)
+ask.near_wifi	say	[are there|is there|do you see|can you see] any <nets> <seen>
+ask.near_wifi	say	how many <nets> are (there) <seen>
+ask.near_wifi	say	any [open|free] <nets> (<seen>)
+ask.near_wifi	say	[are there|is there] [any|an|a] [open|free|public] <nets> (<seen>)
+panel.wifi	say	<look> (the|all|all the|any|some|new|nearby|available|other) <nets> (<seen>)
+panel.wifi	say	<look> (for) (new|nearby|available|other) <nets> (<seen>) again
+panel.wifi	say	[do|run|start] a [wifi|wireless|network] scan
+panel.wifi	say	[wifi|network] scan
+panel.wifi	say	scan (the) wifi (again)
+panel.wifi	say	[refresh|reload|update|rescan] (the) [wifi|network|wifi network] [list|networks|scan]
+panel.wifi	say	rescan (the|for) <nets>
+panel.wifi	say	<list> (the|all|all the|any) (nearby|available|other|visible) <nets> <seen>
+panel.wifi	say	<list> (the|all|all the|any) [nearby|available|visible|surrounding] <nets>
+panel.wifi	say	[connection|connections|network connection|internet connection|internet|wireless|network|networking] [settings|options|preferences|panel|menu|controls]
+panel.wifi	say	[open|open up|show|show me|bring up|pull up|go to|take me to|get me to|launch|display|give me|get] (the|my) [connection|connections|network connection|network connections|internet connection|internet|wireless|network|networking|wifi] [settings|setting|options|preferences|panel|menu|controls|window|widget|page]
+panel.wifi	say	[change|edit|manage|adjust|configure|set up] (the|my) [connection|connections|network|networking|wifi|wireless|internet] (settings|options|preferences|connections)
+
+# The page a hotel or an airport shows first
+page	list	[login page|sign in page|sign-in page|login screen|sign in screen|login|sign in|sign-in|portal|captive portal|login portal|welcome page|landing page|login window|terms page|splash page|log in page|log-in page]
+net.portal	say	[open|show|show me|bring up|load|launch|pull up|get|give me|get me|get me to|take me to|go to|reopen|find|where is|where's] (the|this|a|my) (wifi|wireless|network|hotel|hotel wifi|airport|airport wifi|cafe|cafe wifi|guest wifi|public wifi|train wifi|plane wifi|hotspot|internet) <page> (again)
+net.portal	say	[open|show|show me|bring up|load|launch|pull up|get|give me|get me to|take me to|go to] the <page> [of|for] (the|this|my) (hotel|airport|cafe|guest|public|train|plane) [wifi|network|hotspot]
+net.portal	say	captive portal
+net.portal	say	[i need to|i have to|i must|let me|help me|i want to] [sign in to|sign into|log in to|log into|log in on] (the|this|a) [hotel|airport|cafe|guest|public|train|plane|coffee shop|library|school|campus|hospital] [wifi|network|hotspot|internet]
+net.portal	say	[sign in to|sign into|log in to|log into|log in on] (the|this|a) [hotel|airport|cafe|guest|public|train|plane|coffee shop|library|campus|hospital] [wifi|network|hotspot|internet]
+net.portal	may	(the) (wifi|wireless|network|hotel|hotel wifi|airport|airport wifi|cafe|cafe wifi|guest wifi|public wifi|train wifi|plane wifi|hotspot) <page> [won't open|isn't opening|doesn't open|does not open|is not opening|doesn't show|isn't showing|won't show|won't load|isn't loading|doesn't load|never opens|didn't open|doesn't come up|won't come up|isn't coming up|never came up|is missing]
+
+# The QR code, the band and the servers for names
+code	list	[qr code|qr|qr-code|barcode|sharing code|qr thing]
+net.qr	say	[show|show me|open|display|bring up|pull up|get|give me|make|create|generate|i need|i want|put up] (the|a|my|this) [wifi|wireless|network|wifi network|internet] <code>
+net.qr	say	[show|show me|open|display|bring up|pull up|get|give me|make|create|generate|i need|i want|put up] (the|a|my) <code> [for|of|to join|to share|with|for joining] <my> [wifi|network|wireless|wifi network|internet]
+net.qr	say	[show|show me|display|bring up|make|give me|get|create|generate|i need|i want] (the|a|my) <code> [for guests|for my guests|for a friend|for my friend|so guests can|so my friends can|so my friend can|for friends|for visitors|so people can|for people] (to) [join|connect to|get on|get onto|use|scan] <my> [wifi|network|wireless|internet]
+net.qr	say	[wifi|network|wireless] [qr code|qr|qr-code]
+net.qr	say	[share|let me share|i want to share|how do i share] <my> [wifi|wireless|wifi network|network] (with|to) (a friend|my friend|my friends|friends|guests|my guests|a guest|my phone|someone|visitors|people|others|my family|my brother|my sister|my mom|my dad|my partner|another device|my tablet|my ipad|my iphone|the kids)
+net.qr	say	[let|allow] [a friend|my friend|my friends|guests|my guests|someone|people|visitors|my phone] [scan|join|on|onto|use|connect to|get on] <my> [wifi|wireless|network|wifi network|wifi code|wifi qr code]
+net.qr	say	(a|the) <code> (for guests|for my guests|for a friend) to (join|share|scan) <my> [wifi|network]
+fix	list	[use|use only|only use|stick to|stay on|keep to|keep wifi on|keep the wifi on|force|force the|force wifi to|force wifi onto|lock to|lock wifi to|lock the wifi to|pin|pin to|pin wifi to|pin the wifi to|switch to|switch wifi to|switch the wifi to|set wifi to|set the wifi to|set the band to|set the wifi band to|set wifi band to|change to|change wifi to|change the wifi to|go to|move to|put wifi on|put the wifi on|put me on|connect on|prefer|change the band to|change the wifi band to|limit wifi to|limit the wifi to|stick with]
+band.2	say	<fix> (the) <band2> (band|wifi|only|wifi band|network|band only|wifi only)
+band.2	say	<fix> (the) <band2> (band|only) [on|for] [this network|this wifi|wifi|the wifi|my wifi|the network]
+band.2	say	wifi (on|to|band) <band2> (only|band)
+band.2	say	<band2> (band) only
+band.2	say	<band2> wifi (only|please)
+band.5	say	<fix> (the) <band5> (band|wifi|only|wifi band|network|band only|wifi only)
+band.5	say	<fix> (the) <band5> (band|only) [on|for] [this network|this wifi|wifi|the wifi|my wifi|the network]
+band.5	say	wifi (on|to|band) <band5> (only|band)
+band.5	say	<band5> (band) only
+band.5	say	<band5> wifi (only|please)
+band.6	say	<fix> (the) <band6> (band|wifi|only|wifi band|network|band only|wifi only)
+band.6	say	<fix> (the) <band6> (band|only) [on|for] [this network|this wifi|wifi|the wifi|my wifi|the network]
+band.6	say	wifi (on|to|band) <band6> (only|band)
+band.6	say	<band6> (band) only
+band.6	say	<band6> wifi (only|please)
+self	list	[by itself|itself|on its own|automatically|for itself|for me]
+band.auto	say	[let|have] [it|wifi|the wifi|the laptop|the computer|omarchy|my laptop] [choose|pick|decide|select|decide on|sort out] (the|its|a) (wifi) band <self>
+band.auto	say	(go back to|use|switch to|set|back to|return to|switch back to) (the) [automatic|auto] (wifi) band (selection|choice|mode|switching)
+band.auto	say	[set|put|switch|change|reset] (the|my) [wifi band|band|wifi frequency] (back) (to) [auto|automatic|default|normal]
+band.auto	say	wifi band [auto|automatic]
+band.auto	say	[stop|don't] [forcing|pinning|locking|force|pin|lock] (the|a|my) [wifi band|band|wifi frequency]
+band.auto	say	[unpin|unlock|release|free] (the|my) [wifi band|band]
+band.auto	say	use (any|both|all) (wifi) [band|bands] (for wifi) again
+band.auto	say	[let|have] (the) wifi [choose|pick|decide|select] (the|its|a) band
+dns	list	[dns|dns server|dns servers|name server|name servers|nameserver|nameservers|dns provider|dns resolver|dns settings|dns setting]
+put	list	[set|change|switch|put|move|point|turn]
+cf	list	[cloudflare|cloud flare|1.1.1.1]
+gg	list	[google|8.8.8.8|google's]
+dh	list	[dhcp|automatic|auto|default|the default|normal|the router's|the network's|my router's|the provider's|my provider's|what the router says|the usual one|the usual ones|the router]
+dns.cloudflare	say	<put> <my> <dns> (back) [to|over to|on|onto|at] <cf>
+dns.cloudflare	say	[use|go with|switch to|change to|i want|try] <cf> [as|for] <my> <dns>
+dns.cloudflare	say	[use|go with|switch to|change to|i want|try|go back to|switch back to|back to] (the) <cf> <dns>
+dns.cloudflare	say	<dns> (to) <cf>
+dns.cloudflare	say	use <cf> [to look up names|to resolve names|for name lookup|for name lookups]
+dns.google	say	<put> <my> <dns> (back) [to|over to|on|onto|at] <gg>
+dns.google	say	[use|go with|switch to|change to|i want|try] <gg> [as|for] <my> <dns>
+dns.google	say	[use|go with|switch to|change to|i want|try|go back to|switch back to|back to] (the) <gg> <dns>
+dns.google	say	<dns> (to) <gg>
+dns.google	say	use <gg> [to look up names|to resolve names|for name lookup|for name lookups]
+dns.usual	say	<put> <my> <dns> (back) [to|over to|on|onto|at] <dh>
+dns.usual	say	[use|go with|switch to|change to|i want|try] <dh> [as|for] <my> <dns>
+dns.usual	say	[use|go with|switch to|change to|i want|try|go back to|switch back to|back to] (the) <dh> <dns>
+dns.usual	say	<dns> (to) <dh>
+dns.usual	say	use <dh> [to look up names|to resolve names|for name lookup|for name lookups]
+dns.usual	say	[go back|switch back|change back|return|back] to <my> [router's|network's|provider's|default|normal|usual|old|original] <dns>
+dns.usual	say	[go back|switch back|change back|return|back] to the <dns> [of|from] <my> [router|network|provider|internet provider|isp]
+dns.usual	say	use the <dns> [of|from] <my> [router|network|provider|internet provider|isp]
+dns.usual	say	[reset|restore|clear] <my> <dns>
+dns.usual	say	[stop using|don't use|drop|remove] [cloudflare|google|the custom] <dns>
+dns.usual	say	put <my> <dns> back (to normal|to default|to what it was)
+dns.own	say	[set|use|enter|type|type in|add|configure|put in|set up|choose|change to|switch to] (my|my own|own|a|some|a different|other|custom|my custom) [custom|own|other|personal|specific|different] <dns>
+dns.own	say	[set|change|edit|configure|set up] <my> <dns> [myself|by hand|manually|to my own|to something else|to custom|to a custom one|to my own server|to my own servers|to pihole|to my pihole|to quad9|to adguard|to opendns]
+dns.own	say	custom <dns>
+dns.own	say	[set|use|enter|type|type in] my own <dns>
+dns.own	say	[change|edit|configure|set|set up] <my> <dns>
+
+# The cable
+net.wired_off	say	<off> <my> <cable>
+net.wired_off	say	[turn|switch|shut|put|cut] <my> <cable> off
+net.wired_off	say	<drop> <my> <cable>
+net.wired_off	say	<halt> <my> <cable>
+net.wired_off	say	<cable> [off|disconnect]
+net.wired_off	say	[unplug|disconnect|cut|drop|take|get] (me|us|this laptop|the laptop|my laptop|this computer|my computer) [from|off] <my> <cable>
+net.wired_off	say	[stop using|don't use] <my> <cable>
+net.wired_on	say	<on> <my> <cable>
+net.wired_on	say	[turn|switch|put|get|bring] <my> <cable> (back) [on|up]
+net.wired_on	say	<start> <my> <cable>
+net.wired_on	say	[connect|reconnect|connect to|reconnect to|join|use|restore|hook up|switch to|change to|go back to|move to|switch over to|switch back to] <my> <cable> (again|instead)
+net.wired_on	say	<cable> [on|connect|back on]
+net.wired_on	say	[connect|reconnect|hook up|plug] (me|us|this laptop|the laptop|my laptop|this computer) [to|into|on|via|over|through|with] <my> <cable>
+net.wired_on	say	[go|get online|go online|connect|get on the internet] [by|over|via|through|with|using] (the|a|my) <cable>
+net.wired_on	say	[switch|change|move] (me|over) from wifi to (the|a|my) <cable>
+net.wired_on	say	use <my> <cable> [instead of|not|rather than|and not] (the) wifi
+plugged	list	[plugged in|connected|in|attached|working|active|up|live|on|linked|detected|there|in use|online]
+ask.cable	say	is <my> <cable> (still|already|even|actually) <plugged> (right now|now|properly|at the moment)
+ask.cable	say	[do i have|have i got|is there|do we have|got] [a|an|any] (working|active|live) <cable> (here|now|right now|plugged in|connected)
+ask.cable	say	[am i|is this laptop|is my laptop|is this computer|are we|is this] (connected|online|on|hooked up|plugged in|plugged into|running|working) (to|on|by|over|via|with|using|through) (the|a|an) [cable|<cable>] (now|right now|at the moment)
+ask.cable	say	[am i|is this|is this laptop|is this computer] (on|using) (the) [wired|ethernet|cable] or (on) [wifi|wireless]
+ask.cable	say	how fast is <my> <cable>
+ask.cable	say	[what|what is|what's] (the|my) [speed|link speed|status|state] of <my> <cable>
+ask.cable	say	<what-is> <my> <cable> [speed|link speed|status|state]
+ask.cable	say	<cable> [status|speed|link speed|state]
+ask.cable	say	am i using (the|a|an) <cable>
+ask.cable	say	what speed [is|does] <my> <cable> [running at|run at|linked at|at|have|get|connected at]
+what-is	list	[what's|what is|show|show me|tell me|check|give me]
+
+# VPNs and Tailscale
+vp	list	[vpn|vpn connection|vpn tunnel|tunnel]
+net.vpn_on	say	<on> <my> <vp>
+net.vpn_on	say	[turn|switch|put|get|bring] <my> <vp> (back) [on|up]
+net.vpn_on	say	[connect|connect to|connect me to|reconnect|reconnect to|start|start up|join|use|get on|get me on|get onto|hop on|log into|log in to|sign in to|fire up|bring up|establish|open|go on|launch|restore|begin|hook up|hook me up to|go through|jump on] <my> <vp> (again|now)
+net.vpn_on	say	<vp> [on|connect|up|back on]
+net.vpn_on	say	[i need|i want] (to be on|to get on|to use|to connect to) <my> <vp> (on|connected|up|running)
+net.vpn_on	say	[connect|go online|get online|browse] [through|over|via|with|using] <my> <vp>
+net.vpn_on	say	[use|put me behind|hide me behind|get me behind] (a|the|my) <vp>
+net.vpn_join	say	[<on>|connect|connect to|connect me to|reconnect|reconnect to|start|start up|join|use|get on|get me on|get onto|hop on|log into|fire up|bring up|open|switch to|change to|launch|use the] <my> {vpn} <vp> (again|now)
+net.vpn_join	say	[turn|switch|put|get|bring] <my> {vpn} <vp> (back) [on|up]
+net.vpn_join	say	[<on>|connect|connect to|connect me to|start|join|use|switch to|bring up] <my> <vp> (called|named|to|for) {vpn}
+net.vpn_join	say	<vp> {vpn} [on|up|connect]
+net.vpn_join	say	{vpn} <vp> [on|up|connect]
+net.vpn_join	may	[connect|connect to|connect me to|start|bring up|reconnect to] {vpn}
+ask.vpns	say	[what|which] (<vp>|vpns) (connections) [do i have|have i got|are there|are set up|are configured|can i use|have i set up|did i set up|are saved|are available|do i have set up|do i have saved|do i have here]
+ask.vpns	say	<list> (all) (of) <my> (saved|known|configured) [vpns|vpn connections|vpn profiles|vpn list]
+ask.vpns	say	[do i have|have i got|is there] (a|any) [vpn|vpns] (set up|configured|here|saved|installed)
+ask.vpns	say	<my> vpns
+ask.vpns	say	how many vpns (do i have|are there|are set up)
+net.tailscale_on	say	<on> <ts>
+net.tailscale_on	say	[turn|switch|put|get|bring] <ts> (back) [on|up]
+net.tailscale_on	say	[connect|connect to|connect me to|reconnect|reconnect to|start|start up|join|use|get on|get me on|fire up|bring up|resume|hop on|go on|log into|unpause] <ts> (again|now)
+net.tailscale_on	say	<ts> [on|up|connect|back on]
+net.tailscale_off	say	<off> <ts>
+net.tailscale_off	say	[turn|switch|put|take|bring|shut] <ts> [off|down]
+net.tailscale_off	say	[disconnect|disconnect from|stop|kill|end|quit|exit|leave|pause|drop|close|get off|shut down|shut off|log off|take me off|get me off] <ts> (now|for now)
+net.tailscale_off	say	<ts> [off|down|disconnect]
+net.tailscale	say	[open|open up|show|show me|bring up|pull up|launch|display|see|view|go to|check] (the|my) <ts> (panel|menu|widget|settings|machines|devices|peers|window|app)
+net.tailscale	say	[what|which] [machines|devices|computers|peers|nodes|laptops] are (there) (online|connected) [on|in] <ts>
+net.tailscale	say	[what|which|who] [is|else is] [on|in] <ts>
+net.tailscale	say	<list> (all) (the|my) [machines|devices|computers|peers|nodes] [on|in] <ts>
+net.tailscale	say	[choose|pick|change|set|select|use|switch] (the|a|my) (tailscale) exit node
+net.tailscale	say	<ts> [panel|settings|menu|machines|devices|peers|exit node]
+ask.tailscale	say	is <ts> (still|already|even|actually) [on|up|running|connected|active|working|off|down|enabled] (right now|now)
+ask.tailscale	say	[am i|is this laptop|is this computer] (still|already) [on|connected to|using|in] <ts> (now|right now)
+ask.tailscale	say	<ts> status
+ask.tailscale	say	<what-is> [the|my] <ts> status
+ask.tailscale	say	[what is|what's|tell me|show me|check] the [status|state] of <ts>
+ask.tailscale	say	do i have tailscale (installed|here|set up|on)
+
+# The router and the network card
+ask.router	say	<what-is> [my|the|this] [router's|router|gateway|default gateway|gateway's|modem's|modem] (ip|address|ip address|ip adress)
+ask.router	say	<what-is> the [ip|address|ip address] [of|for] [my|the|this] [router|gateway|default gateway|modem]
+ask.router	say	[what|which] [ip|address|ip address] does [my|the|this] [router|gateway|modem] have
+ask.router	say	<what-is> [my|the] (default) gateway
+ask.router	say	(default) gateway (ip|address|ip address)
+ask.router	say	router [ip|address|ip address]
+ask.mac	say	<what-is> [my|the|this computer's|this laptop's|my computer's|my laptop's|the wifi|my wifi|my ethernet|the ethernet|the wifi card's|the network card's] [mac|mac address|hardware address|physical address]
+ask.mac	say	<what-is> the [mac|mac address|hardware address|physical address] [of|for] [my|the|this] [<computer>|wifi|wifi card|wifi adapter|ethernet|ethernet port|network card|network adapter|wireless card|lan card|network interface]
+ask.mac	say	[mac address|hardware address|my mac address|wifi mac address|ethernet mac address|wifi mac]
+ask.mac	say	[what|which] mac address [do i have|does this laptop have|does this computer have|does my laptop have|does my computer have|does my wifi have|does my wifi card have]
+
+# Bluetooth itself
+bt.on	say	<start> <my> <blue> (radio|adapter|chip)
+bt.on	say	get <my> <blue> [turned on|switched on|running|up and running|going|enabled|working|started]
+bt.on	say	have <my> <blue> [turned on|switched on|enabled]
+bt.on	say	i [want|need|would like] <my> <blue> (to be) [on|enabled|switched on|turned on]
+bt.on	say	<on> <my> <blue> [radio|adapter|chip]
+bt.on	say	[turn|switch|flip|flick|put|power|get|bring] <my> <blue> (radio) (back) [on|up]
+bt.on	say	<blue> [enable|enabled|start|activate|back on|on again]
+bt.off	say	<halt> <my> <blue> (radio|adapter|chip)
+bt.off	say	get <my> <blue> [turned off|switched off|disabled]
+bt.off	say	have <my> <blue> [turned off|switched off|disabled]
+bt.off	say	i [want|need|would like] <my> <blue> (to be) [off|disabled|switched off|turned off] (for now)
+bt.off	say	<off> <my> <blue> [radio|adapter|chip]
+bt.off	say	[turn|switch|flip|flick|put|power|shut|take] <my> <blue> (radio) [off|down] (for now)
+bt.off	say	<blue> [disable|disabled|stop|deactivate]
+bt.off	say	i don't [want|need] <my> <blue> (on) (right now|now|anymore|any more)
+bt.flip	say	[toggle|flip|switch over|invert] <my> <blue> (radio)
+bt.flip	say	[toggle|flip] <blue> [on or off|on and off|state|switch]
+bt.flip	say	<blue> toggle
+bt.flip	say	<on> or <off> <my> <blue>
+
+# Devices that are paired
+conn	list	[connect|connect to|connect with|connect up|reconnect|reconnect to|reconnect with|hook up|hook up to|hook me up to|link|link to|link up|attach|re-connect|get on|pair|pair with|pair to|pair up|use|switch to|put on]
+over	list	[over bluetooth|via bluetooth|by bluetooth|with bluetooth|on bluetooth|through bluetooth|using bluetooth|to this laptop|to this computer|to my laptop|to my computer|to the laptop|to the computer|to my pc|to this pc|to the pc|wirelessly|again|now|back|up]
+gad	list	[device|bluetooth device|wireless device|bluetooth]
+bt.connect	say	[connect|connect up|reconnect|reconnect with|hook up|link|link up|attach|re-connect|pair|pair with|pair up] <my> {device} (<over>)
+bt.connect	say	[connect|reconnect|hook up|link|pair|attach] <my> {device} <over> again
+bt.connect	say	[connect|hook|link|pair|join] (me|this laptop|this computer|my laptop|my computer) (up) [to|with] <my> {device} (<over>)
+bt.connect	say	[connect to|reconnect to|link to|hook up to|pair to] <my> {device} (<over>)
+bt.connect	say	[connect|connect to|reconnect|pair|link|hook up|use] <my> <gad> (called|named) {device}
+bt.connect	say	[get|bring|put] <my> {device} [connected|back|reconnected|back on|hooked up|linked|linked up|paired|online] (<over>)
+bt.connect	say	<on> <my> {device} over bluetooth
+bt.connect	say	use <my> {device} over bluetooth
+bt.connect	say	i want to [use|connect|connect to|hook up|pair] <my> {device} (<over>)
+bt.connect	say	i [want|need] <my> {device} connected (<over>)
+bt.connect	say	have <my> {device} connected (<over>)
+bt.disconnect	say	[disconnect|disconnect from|unlink|detach|unhook|drop|release|kick off|let go of|cut off|kick] <my> {device} (from this laptop|from my laptop|from the laptop|from this computer|from my computer|from the computer|from bluetooth|over bluetooth|now|for now|off)
+bt.disconnect	say	[disconnect|unlink|drop|detach] <my> <gad> (called|named) {device}
+bt.disconnect	say	[take|cut|kick|get|knock] <my> {device} off (bluetooth|this laptop|my laptop|the laptop|this computer|my computer)
+bt.disconnect	say	[get|have] <my> {device} disconnected
+bt.disconnect	say	[stop using|i'm done with|i am done with] <my> bluetooth {device}
+bt.disconnect	say	i don't want <my> {device} connected (anymore|any more|now)
+bt.disconnect	say	[end|close|cut|break|drop] the (bluetooth) connection [to|with] <my> {device}
+bt.disconnect	may	[unplug|stop using|lose] <my> {device}
+every	list	[all|all my|all the|all of my|every|everything|all of the|each|any]
+bt.disconnect_all	say	[disconnect|unlink|drop|detach|kick off|kick] <every> (connected|paired) [bluetooth devices|bluetooth device|devices on bluetooth|devices over bluetooth|bluetooth things|bluetooth gadgets|bluetooth|bluetooth connections|from bluetooth|on bluetooth|over bluetooth|connected by bluetooth|connected over bluetooth|connected via bluetooth|bluetooth stuff|bluetooth connection|wireless devices]
+bt.disconnect_all	say	[disconnect|unlink|drop|detach|kick] everything
+bt.disconnect_all	say	[drop|cut|end|close] <every> bluetooth [connections|connection|links]
+bt.forget	say	[forget|unpair|un-pair|unpair from|delete|remove|get rid of|erase|unbond|forget about] <my> (old|previous) {device} (from bluetooth|from this laptop|from my laptop|from this computer|from my computer|from my devices|from my bluetooth devices|from the bluetooth list|from my paired devices|from the paired devices|from the list|over bluetooth|completely|for good|entirely)
+bt.forget	say	[forget|unpair|delete|remove] <my> <gad> (called|named) {device}
+bt.forget	say	[cancel|end|undo|delete|remove] the pairing [with|of|to|for] <my> {device}
+bt.forget	say	[forget|delete|remove|cancel] the bluetooth pairing [with|of|to|for] <my> {device}
+bt.find	say	[connect|connect to|reconnect|reconnect to|pair|pair with|link|hook up|add|find|use] <my> [<gad>|bluetooth speaker|bluetooth headphones|bluetooth headset|bluetooth keyboard|bluetooth mouse|bluetooth earbuds|bluetooth controller] (called|named) {name}
+bt.find	say	[connect|connect to|reconnect|reconnect to|pair|pair with|link|hook up|add] <my> [headphones|headset|earbuds|speaker|keyboard|mouse|controller|device|gamepad|phone|earphones|watch|tablet] [called|named] {name}
+bt.find	say	[connect|connect to|reconnect|reconnect to|pair|pair with|link|hook up|add|find|look for] <my> {name} [over bluetooth|via bluetooth|by bluetooth|with bluetooth|on bluetooth|through bluetooth|using bluetooth]
+bt.find	may	[pair|pair with|pair up] <my> {name}
+bt.find	may	[connect|reconnect|hook up] my {name}
+bt.scan	say	<look> (for) (nearby|new|any) [<gadgets>|bluetooth|devices] (<seen>) for {n} (seconds|sec|secs|s)
+bt.scan	say	[run|do|start] a bluetooth scan [for|of] {n} (seconds|sec|secs|s)
+bt.scan	say	[run|do|start] a {n} second bluetooth scan
+bt.scan	say	scan [<blue>|for bluetooth] for {n} (seconds|sec|secs|s)
+bt.scan	say	bluetooth scan (for) {n} (seconds|sec|secs|s)
+bt.scan	say	spend {n} seconds looking for (new|nearby) [<gadgets>|devices]
+panel.bluetooth	say	<look> (for) (the|all|any|some|new|nearby|available|other) <gadgets> (<seen>) (again)
+panel.bluetooth	say	<look> (the|all|any|some|new|nearby|available|other) devices (<seen>) [over bluetooth|via bluetooth|by bluetooth|on bluetooth|with bluetooth]
+panel.bluetooth	say	[do|run|start] a <blue> scan
+panel.bluetooth	say	<blue> [scan|scanning|discovery]
+panel.bluetooth	say	scan (for|the|with) <blue> (again)
+panel.bluetooth	say	[start|begin] scanning (for) (bluetooth|bluetooth devices|new devices)
+panel.bluetooth	say	<look> new devices
+panel.bluetooth	say	[what|which] <gadgets> [are|is] (there) <seen>
+panel.bluetooth	say	[what|which] <gadgets> can i [see|connect to|pair|find] (from here|here|now)
+panel.bluetooth	say	[are there|is there] any <gadgets> <seen>
+panel.bluetooth	say	[open|open up|show|show me|bring up|pull up|go to|take me to|launch|display|give me|get] (the|my) <blue> [settings|setting|options|preferences|panel|menu|controls|window|widget|page|list]
+panel.bluetooth	say	[change|edit|manage|adjust|configure|set up] (the|my) <blue> (settings|options|preferences|devices)
+panel.bluetooth	may	scan for devices
+panel.bluetooth	may	scan for (nearby|new) devices
+panel.bluetooth	may	[look for|search for|find] (nearby|new) devices
+paired	list	[paired|bonded|saved|known|remembered|registered|paired up|set up|linked before]
+ask.paired	say	[what|which] (<gadgets>|devices|things|gadgets|headphones) [are|is|have i|did i|do i have|have been] (already|currently) <paired> (here|with this laptop|with this computer|with my laptop|with my computer|to this laptop|to this computer|to my laptop|to my computer|over bluetooth|by bluetooth|via bluetooth|on bluetooth|with bluetooth|now|right now|before)
+ask.paired	say	<list> (all) (of) (my|the) <paired> (bluetooth) [devices|things|gadgets|headphones|accessories]
+ask.paired	say	<list> (all) (of) (my|the) (bluetooth) [devices|things|gadgets] (that are|i have|i've|that i) <paired>
+ask.paired	say	<list> (all) (of) my <gadgets>
+ask.paired	say	[what|which] <gadgets> [do i have|does this laptop know|does this computer know|does my laptop know|does it know|does it remember|does this laptop remember]
+ask.paired	say	<paired> (bluetooth) devices
+ask.paired	say	[what|which] are my <paired> (bluetooth) devices
+ask.paired	say	<my> <paired> bluetooth devices
+ask.paired	say	how many (bluetooth) devices [are|have i|did i|do i have] <paired>
+ask.paired	say	what have i <paired> (over bluetooth|with this laptop|to this laptop|with bluetooth)

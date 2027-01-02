@@ -9,7 +9,8 @@
 //!   the volume all the way up". A side and a folder can be filled too.
 //! - `<window>` is a list of words from `shared.tsv`, or from a line
 //!   `window list ...` in the same file. A list may use other lists.
-//! - Everything is in small letters, with no punctuation but `'` and `-`.
+//! - Everything is in small letters, with no punctuation but `'` and `-`, and the
+//!   dots of a number such as `2.4`.
 //!
 //! A phrase fits only from end to end. `full-screen` in a phrase also fits
 //! `full screen` and `fullscreen`, and so do the three ways to write wifi. The
@@ -602,7 +603,12 @@ impl Reader<'_, '_> {
             return Ok(known);
         }
         let known = |c: char| c.is_alphanumeric() && !c.is_uppercase() || c == '\'' || c == '-';
-        if !word.chars().all(known) {
+        // `2.4` and `1.1.1.1`.
+        let is_number = word
+            .split('.')
+            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit() || byte.is_ascii_lowercase()))
+            && word.starts_with(|c: char| c.is_ascii_digit());
+        if !is_number && !word.chars().all(known) {
             return Err(format!("`{word}` has a capital or punctuation in it"));
         }
         let new: &Word = Box::leak(Box::new(Word::new(word)));
@@ -1223,6 +1229,7 @@ fn choices(slot: Slot) -> Vec<Cow<'static, str>> {
         Slot::App | Slot::Site | Slot::Address | Slot::Folder | Slot::File | Slot::Theme | Slot::Font | Slot::Text => Vec::new(),
         // What fits depends on the desktop, or anything does.
         Slot::Size | Slot::Rate | Slot::Output | Slot::Input | Slot::Sum | Slot::Reminder => Vec::new(),
+        Slot::Network | Slot::Vpn | Slot::Device { .. } | Slot::Name => Vec::new(),
     }
 }
 

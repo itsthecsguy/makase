@@ -1679,7 +1679,7 @@ panel.wifi	say	<see> <my> [wifi networks|networks|available networks]
 panel.wifi	say	[connect|connect me] to [wifi|the wifi|a wifi network|a network|the internet]
 panel.wifi	say	[choose|pick|change|switch|join] [wifi|the wifi|a wifi network|wifi network|wifi networks|a network|networks]
 # Not the internet. Who opens that wants the browser.
-panel.wifi	may	<see> <my> [wifi|network]
+panel.wifi	may	[open|open up|pull up|pop open|<show>|go to|bring up] <my> [wifi|network]
 panel.wifi	say	[find|look for|scan for|search for] (a|new) [<wf> network|<wf>|<wf> networks|networks|network]
 panel.wifi	say	[connect|connect me] to (a|another|a new|a different|my|the) [<wf>|<wf> network|network|internet]
 panel.wifi	say	[choose|pick|change|switch|join] (a|another|a new|a different|my|the) [<wf>|<wf> network|<wf> networks|network|networks]
@@ -1698,7 +1698,7 @@ panel.bluetooth	say	<see> <my> <blue> devices
 panel.bluetooth	say	[pair|connect] [my|a|the] [headphones|headset|earbuds|airpods|mouse|keyboard|speaker|controller|device]
 panel.bluetooth	say	[pair|connect] a new (bluetooth) device
 panel.bluetooth	say	[pair|connect] [my|a|the] bluetooth [headphones|headset|earbuds|mouse|keyboard|speaker|controller|device]
-panel.bluetooth	may	<see> <my> <blue>
+panel.bluetooth	may	[open|open up|pull up|pop open|<show>|go to|bring up] <my> <blue>
 panel.bluetooth	may	[pair|connect] to <blue>
 panel.bluetooth	say	[pair|connect|hook up|add] [my|a|the|new|my new|a new|another] [phone|headphones|headset|earphones|earbuds|airpods|mouse|keyboard|speaker|controller|gamepad|device]
 panel.bluetooth	say	[pair|connect] (to) (my|the|a) <blue> [phone|headphones|headset|earphones|earbuds|airpods|mouse|keyboard|speaker|controller|gamepad|device]
@@ -2047,7 +2047,7 @@ pick.color	may	[get|take] [a|the|that|this] <hue> on <my> <screen>
 pick.color	may	(let me) [pick|grab|sample] [it|that|this] [off|from] <my> <screen>
 light.up	may	screen up
 light.down	may	screen down
-panel.wifi	say	[forget|delete|remove] [this|that|the|a|my] [<wf>|<wf> network|network]
+panel.wifi	say	[forget|delete|remove] [a|my|an old|old] [<wf>|<wf> network|network]
 panel.wifi	say	[connect|connect me|get on|switch] to (my|the) (phone's|phones|phone) hotspot
 panel.screen	may	[set|change|switch|put|make] <my> [screen resolution|display resolution|monitor resolution|resolution|refresh rate|screen size] (of <my> <screen>) (to) [720p|1080p|1440p|4k|2k|full hd|60|120|144|165|240|60 hz|120 hz|144 hz|165 hz|240 hz|60hz|120hz|144hz|165hz|240hz]
 panel.screen	may	(project|show|display) (to|on) (the) [second screen|external screen|other screen|projector|tv] only

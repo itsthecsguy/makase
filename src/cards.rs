@@ -16,6 +16,7 @@ use crate::talkback::Open;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+pub mod net;
 mod open;
 mod outside;
 mod questions;
@@ -69,6 +70,7 @@ pub enum Owner {
     Screen,
     Timer,
     Fact,
+    Net,
     #[cfg(test)]
     Test,
 }
@@ -84,6 +86,7 @@ impl Owner {
             Owner::Screen => "screen",
             Owner::Timer => "timer",
             Owner::Fact => "fact",
+            Owner::Net => "net",
             #[cfg(test)]
             Owner::Test => "test",
         }
@@ -98,6 +101,7 @@ impl Owner {
             Owner::Screen,
             Owner::Timer,
             Owner::Fact,
+            Owner::Net,
             #[cfg(test)]
             Owner::Test,
         ];
@@ -239,6 +243,17 @@ pub enum Slot {
     Sum,
     /// A day, a time of day, or how long from now.
     When,
+    /// A Wi-Fi network that is saved here.
+    Network,
+    /// A VPN that is set up here.
+    Vpn,
+    /// A Bluetooth device that is paired with this computer. Of two that fit, the
+    /// one that is `connected` or not counts.
+    Device {
+        connected: bool,
+    },
+    /// The name of a network or a device that is not known here.
+    Name,
 }
 
 /// A filled slot.
@@ -335,6 +350,7 @@ pub static TABLES: &[&[Card]] = &[
     values::CARDS,
     timed::CARDS,
     questions::CARDS,
+    net::CARDS,
     #[cfg(test)]
     crate::deed::test::CARDS,
 ];
@@ -348,6 +364,7 @@ pub static PHRASES: &[&str] = &[
     include_str!("data/phrases/values.tsv"),
     include_str!("data/phrases/timed.tsv"),
     include_str!("data/phrases/questions.tsv"),
+    include_str!("data/phrases/net.tsv"),
     #[cfg(test)]
     crate::deed::test::PHRASES,
 ];

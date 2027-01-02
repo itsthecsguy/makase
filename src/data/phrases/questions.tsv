@@ -201,15 +201,17 @@ ask.input	say	<what> <my> (current|default|active|selected) <mic> (called)
 ask.input	say	which [mic|microphone] does it [use|listen to|record with]
 # What is connected. The slot would take any word, so the things have their names.
 gadget	list	[headphones|headset|earbuds|earphones|airpods|buds|mouse|keyboard|speaker|bluetooth speaker|controller|gamepad|game controller|phone|clicker|presenter|remote|pen|stylus|bluetooth headphones|bluetooth mouse|bluetooth keyboard|bluetooth headset|soundbar|watch]
+# What is paired need not be connected. That is another question.
+joined	list	[connected|linked|hooked up|connected over bluetooth|connected by bluetooth|connected to bluetooth|connected to the computer|connected to the laptop|connected to my laptop|connected to this]
 linked	list	[connected|paired|linked|hooked up|connected over bluetooth|connected by bluetooth|connected to bluetooth|connected to the computer|connected to the laptop|connected to my laptop|connected to this]
 ask.devices	say	[is|are] <my> <gadget> (still|even|actually|already) <linked> (now|right now|yet)
 ask.devices	say	did <my> <gadget> connect
-ask.devices	say	[what|which] (bluetooth) [devices|device|things|gadgets] [are|is|do i have] (currently) <linked> (now|right now)
-ask.devices	say	(<what>) (is) [connected|paired] [over|by|via|to|through|with|on] bluetooth
+ask.devices	say	[what|which] (bluetooth) [devices|device|things|gadgets] [are|is|do i have] (currently) <joined> (now|right now)
+ask.devices	say	(<what>) (is) connected [over|by|via|to|through|with|on] bluetooth
 ask.devices	say	<what> connected [over|by|via|to|through|with|on] (my|the) bluetooth
-ask.devices	say	(<tell>) (me) <my> [connected|paired] (bluetooth) devices
+ask.devices	say	(<tell>) (me) <my> connected (bluetooth) devices
 ask.devices	say	[is there anything|is anything|anything|is something] connected [over|by|via|to|through|with|on] (my|the) bluetooth
-ask.devices	say	how many [devices|bluetooth devices|things] are <linked>
+ask.devices	say	how many [devices|bluetooth devices|things] are <joined>
 ask.devices	say	how much [battery|charge|power|juice] [do|does|is left in|is left on|is in|has|have] <my> <gadget> (have|got) (left)
 ask.devices	say	<what> <my> <gadget> [battery|charge|battery level] (at|level)
 ask.devices	say	<my> <gadget> [battery|charge|battery level]
@@ -300,7 +302,7 @@ ask.uptime	may	(when was) (the) last time [i|it|<my> <computer>] [rebooted|resta
 ask.uptime	may	did [i|it|<my> <computer>] [restart|reboot] (<my> <computer>) (today|yesterday|this week|last night|recently|overnight)
 ask.updates	may	when should i update (omarchy|<my> <computer>)
 ask.updates	say	(is there) anything new to [update|upgrade|install] for [omarchy|<my> <computer>|the system]
-ask.devices	say	<what> [paired|connected|linked] [to|with] <my> [<computer>|thing] (now|right now)
+ask.devices	say	<what> [connected|linked] [to|with] <my> [<computer>|thing] (now|right now)
 ask.day	may	[what's|what is] the {when}
 ask.devices	say	<what> plugged [into|in to] <my> [<computer>|thing]
 ask.output	say	am i on (the|my) [headset|headphones|speakers|earbuds]

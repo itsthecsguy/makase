@@ -45,6 +45,7 @@ mod menu;
 mod misses;
 mod model;
 mod monitors;
+mod net;
 mod notices;
 mod opening;
 mod outside;

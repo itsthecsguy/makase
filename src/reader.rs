@@ -6225,7 +6225,8 @@ pub fn rank(card: &cards::Card, in_slots: usize) -> (usize, usize) {
         // The ones no other slot is taken for stand beside the themes.
         Slot::File | Slot::Theme | Slot::Font | Slot::Address | Slot::Side | Slot::Number { .. } | Slot::Percent { .. } => 3,
         Slot::Length | Slot::Clock | Slot::More | Slot::Size | Slot::Rate | Slot::Turn | Slot::Output | Slot::Input | Slot::City | Slot::Sum | Slot::When => 3,
-        Slot::Reminder => 4,
+        Slot::Network | Slot::Vpn | Slot::Device { .. } => 3,
+        Slot::Reminder | Slot::Name => 4,
     };
     (in_slots, card.slots.iter().map(|(_, slot)| loose(slot)).max().unwrap_or(0))
 }
@@ -6250,6 +6251,11 @@ fn settle(mut found: Vec<Found>, here: &Here) -> Read {
         .map(|one| one.evidence)
         .max();
     found.retain(|one| !only_shows(one.card) || told.is_none_or(|told| told < one.evidence));
+    // A device that is paired here is connected. The panel is for one that is not.
+    let is_known = |card: &cards::Card| card.slots.iter().any(|(_, slot)| matches!(slot, Slot::Network | Slot::Vpn | Slot::Device { .. }));
+    if found.iter().any(|one| is_known(one.card)) {
+        found.retain(|one| !only_shows(one.card));
+    }
     let best = found.iter().map(|one| one.rank).min();
     found.retain(|one| Some(one.rank) == best);
     let mut readings = Vec::new();
