@@ -16,11 +16,12 @@ use crate::phrase::{self, Fit, Fits, Kind, Phrase, Said};
 use crate::plan::MOST;
 use crate::request;
 use crate::slot;
-use crate::system::{Paths, System};
+use crate::system::{App, Output, Paths, System};
 use crate::wish;
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::io;
 use std::sync::OnceLock;
 
 /// What people say before a request and after it, and mean nothing by. In the
@@ -737,10 +738,67 @@ pub fn read(request: &str, here: &Here) -> Read {
 fn read_with(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     SEEN.set(Some(HashMap::new()));
     phrase::keep(true);
-    let read = read_in_turn(phrases, request, here);
+    let sys = Told::new(here.sys);
+    let read = read_in_turn(phrases, request, &Here { sys: &sys, ..*here });
     phrase::keep(false);
     SEEN.set(None);
     read
+}
+
+/// The desktop as it was when a request first asked. The parts of a request ask
+/// the same many times, and each answer may take a process of its own. Nothing is
+/// changed or started while a request is read.
+struct Told<'a> {
+    sys: &'a dyn System,
+    asked: RefCell<HashMap<Vec<String>, Output>>,
+    hypr: RefCell<HashMap<String, String>>,
+}
+
+impl<'a> Told<'a> {
+    fn new(sys: &'a dyn System) -> Told<'a> {
+        Told {
+            sys,
+            asked: RefCell::default(),
+            hypr: RefCell::default(),
+        }
+    }
+}
+
+impl System for Told<'_> {
+    fn run(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        self.sys.run(program, args)
+    }
+
+    fn ask(&self, program: &str, args: &[String]) -> io::Result<Output> {
+        let line = [&[program.to_string()], args].concat();
+        if let Some(out) = self.asked.borrow().get(&line) {
+            return Ok(out.clone());
+        }
+        let out = self.sys.ask(program, args)?;
+        self.asked.borrow_mut().insert(line, out.clone());
+        Ok(out)
+    }
+
+    fn hypr(&self, request: &str) -> io::Result<String> {
+        if let Some(said) = self.hypr.borrow().get(request) {
+            return Ok(said.clone());
+        }
+        let said = self.sys.hypr(request)?;
+        self.hypr.borrow_mut().insert(request.into(), said.clone());
+        Ok(said)
+    }
+
+    fn has_bluetooth(&self) -> bool {
+        self.sys.has_bluetooth()
+    }
+
+    fn is_open(&self, app: &App) -> bool {
+        self.sys.is_open(app)
+    }
+
+    fn warmth(&self) -> Option<u32> {
+        self.sys.warmth()
+    }
 }
 
 fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
@@ -6111,5 +6169,18 @@ open.search	may	look for {text}
         ] {
             assert_eq!(real(request, &kit).filter(|(_, evidence)| *evidence == Evidence::Guess), None, "{request}");
         }
+    }
+
+    #[test]
+    fn a_request_asks_the_desktop_once() {
+        let kit = Kit::new();
+        kit.sys.reply("omarchy display text size", "text size: 14 px\n");
+        let request = "the writing on here is small, i cant read it, make the text bigger and make the text bigger please";
+        let asked = || kit.sys.calls.borrow().iter().filter(|call| *call == "omarchy display text size").count();
+        read(request, &kit.here());
+        assert_eq!(asked(), 1);
+        // The next one sees what has changed since.
+        read(request, &kit.here());
+        assert_eq!(asked(), 2);
     }
 }
