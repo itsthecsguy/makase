@@ -1346,6 +1346,10 @@ mod tests {
         ] {
             assert!(sure(request), "{request}");
         }
+        // A list with a timer keeps its time.
+        assert!(sure("mute the sound and shut down in 20 minutes"));
+        // The other part is for the model, and a guess would leave it out.
+        assert!(matches!(read_cards("output to headphones and volume 30", &kit.here()), Read::No));
         // Each has a sentence that says why not, and the cards only guessed.
         for request in [
             "mute the meeting",
