@@ -999,8 +999,8 @@ impl Loose<'_> {
             Part::Ways(ways) => {
                 let next = Then { parts, then };
                 // The ways that say nothing are all the same.
-                let is_idle = |way: &&Box<[Part]>| way.iter().all(|part| matches!(part, Part::Word(word) if word.idle));
-                ways.iter().filter(|way| !is_idle(way)).any(|way| self.rest(way, Some(&next))) || ways.iter().any(|way| is_idle(&way)) && self.rest(parts, then)
+                let is_idle = |way: &[Part]| way.iter().all(|part| matches!(part, Part::Word(word) if word.idle));
+                ways.iter().filter(|way| !is_idle(way)).any(|way| self.rest(way, Some(&next))) || ways.iter().any(|way| is_idle(way)) && self.rest(parts, then)
             }
             Part::Slot(slot) => self.slot(*slot, parts, then),
             Part::Filled((slot, value)) => {
