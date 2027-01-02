@@ -559,7 +559,7 @@ pub mod tests {
     #[test]
     fn a_number_in_the_request_fills_the_row() {
         let (kit, mut rows) = (kit(RECORDS, "{}"), rows());
-        let found = rows.find("put the sound around 40 percent", ROWS, &kit.here());
+        let found = rows.find("the sound goes around 40 percent", ROWS, &kit.here());
         let set = found.iter().find(|row| row.card.as_deref() == Some("sound.set")).unwrap();
         assert!(set.title.contains("40") && set.values[0].id == "40", "{set:?}");
         // Out of range, or without one, it is no row.

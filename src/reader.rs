@@ -4,12 +4,15 @@ use crate::action::Action;
 use crate::apps::{self, Shelf};
 use crate::cards::{self, Evidence, Here, How, Leaves, Read, Reading, Slot, Way};
 use crate::catalog::Catalog;
+use crate::courtesy;
 use crate::cover;
 use crate::deed::{self, Deed};
 use crate::enter;
+use crate::gist;
 use crate::grammar::Lists;
 use crate::hints::{close_edge, open_edge};
 use crate::lists::{self, Sources};
+use crate::opening;
 use crate::phrase::{self, Fit, Fits, Kind, Phrase, Said};
 use crate::plan::MOST;
 use crate::request;
@@ -17,7 +20,10 @@ use crate::slot;
 use crate::sums;
 use crate::system::{Paths, System};
 use crate::talkback;
+use crate::wish;
 use serde_json::{json, Value};
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 
 /// What people say before a request and after it, and mean nothing by. In the
 /// form `phrase::plain` gives. "Again", "always", "never", "every", "all",
@@ -71,6 +77,7 @@ const BEFORE: &[&str] = &[
     "why dont you",
     "i want to",
     "i wanna",
+    "want to",
     "i want u to",
     "i need u to",
     "id appreciate it if you could",
@@ -103,6 +110,15 @@ const BEFORE: &[&str] = &[
     "maybe",
     "actually",
     "so",
+    "oops",
+    "whoops",
+    "omg",
+    "jesus",
+    "damn",
+    "gosh",
+    "you may",
+    "you can",
+    "feel free to",
     "well",
     "alright",
     "alrighty",
@@ -129,6 +145,118 @@ const BEFORE: &[&str] = &[
     "quickly",
     "kindly",
     "now",
+    "hi there",
+    "thanks",
+    "thank you",
+    "thx",
+    "ay",
+    "aye",
+    "ayo",
+    "oi",
+    "eh",
+    "aight",
+    "gn",
+    "goodnight",
+    "good night",
+    "hey there",
+    "hello there",
+    "good morning",
+    "good afternoon",
+    "good evening",
+    "good day",
+    "excuse me",
+    "pardon me",
+    "sorry to bother you",
+    "sorry to bother you again",
+    "sorry to bother you but",
+    "sorry to trouble you but",
+    "sorry to disturb you but",
+    "sorry for bothering you but",
+    "im sorry but",
+    "sorry but",
+    "i hate to ask but",
+    "if its not too much trouble",
+    "if it is not too much trouble",
+    "if its no trouble",
+    "if it isnt too much trouble",
+    "if it isnt too much bother",
+    "if its not too much bother",
+    "if its not a bother",
+    "would it trouble you to",
+    "would it bother you to",
+    "no no",
+    "no no no",
+    "if its ok",
+    "if its okay",
+    "if its alright",
+    "if its possible",
+    "if possible",
+    "if you can",
+    "if you could",
+    "if you dont mind",
+    "if you have a moment",
+    "if you have a second",
+    "if you have a minute",
+    "if you have time",
+    "when you have a moment",
+    "when you have a second",
+    "when you have a minute",
+    "when you get a chance",
+    "would you please",
+    "be a dear",
+    "firstly",
+    "first of all",
+    "first off",
+    "you know what",
+    "hmm",
+    "hm",
+    "erm",
+    "er",
+    "argh",
+    "ahh",
+    "ah",
+    "aw",
+    "ow",
+    "ouch",
+    "wow",
+    "whoa",
+    "omg",
+    "omfg",
+    "wtf",
+    "ffs",
+    "jeez",
+    "geez",
+    "gosh",
+    "god",
+    "oh god",
+    "oh my god",
+    "oh no",
+    "damn",
+    "dammit",
+    "damn it",
+    "yikes",
+    "nah",
+    "yep",
+    "yup",
+    "yea",
+    "bro",
+    "bruh",
+    "buddy",
+    "mate",
+    "pal",
+    "guys",
+    "my friend",
+    "really",
+    "possibly",
+    "perhaps",
+    "honestly",
+    "basically",
+    "anyway",
+    "anyways",
+    "also",
+    "and",
+    "then",
+    "and then",
 ];
 const BEHIND: &[&str] = &[
     "please",
@@ -199,6 +327,74 @@ const BEHIND: &[&str] = &[
     "would you",
     "will u",
     "would u",
+    "in here",
+    "around here",
+    "for my taste",
+    "for my liking",
+    "for my eyes",
+    "for my ears",
+    "until i say otherwise",
+    "until i say so",
+    "until further notice",
+    "if thats ok",
+    "if thats okay",
+    "if thats alright",
+    "if its ok",
+    "if its okay",
+    "if its possible",
+    "if its not too much to ask",
+    "if it isnt too much trouble",
+    "if its no trouble",
+    "if you have a moment",
+    "if you have a second",
+    "when you have a moment",
+    "when you have a second",
+    "when you have a minute",
+    "when you have a chance",
+    "when you get a chance",
+    "thank you kindly",
+    "thank you in advance",
+    "thanks in advance",
+    "thanks so much",
+    "thanks very much",
+    "thank you so very much",
+    "much appreciated",
+    "id appreciate it",
+    "i would appreciate it",
+    "that would be great",
+    "that would be nice",
+    "that would be lovely",
+    "thatd be great",
+    "thatd be nice",
+    "ta",
+    "tyvm",
+    "haha",
+    "hahaha",
+    "lmao",
+    "omg",
+    "ffs",
+    "tbh",
+    "honestly",
+    "fam",
+    "bruh",
+    "pal",
+    "my friend",
+    "sir",
+    "alright",
+    "then",
+    "instead",
+    "as well",
+    "too",
+    "also",
+    "i guess",
+    "real soon",
+    "on here",
+    "over here",
+];
+/// These say nothing on their own, and in front of an order. "Cool theme" and
+/// "first workspace" are about a theme and a workspace.
+const ALONE: &[&str] = &[
+    "first", "listen", "look", "right", "sure", "cool", "great", "perfect", "nice", "shit", "crap", "fine", "good", "no",
 ];
 /// The ones of them that are courtesy behind a search too. "Apocalypse now" is
 /// a film.
@@ -262,6 +458,108 @@ const SHORT: &[(&str, &str)] = &[
     ("til", "until"),
     ("abt", "about"),
     ("smth", "something"),
+    ("da", "the"),
+    ("teh", "the"),
+    ("hte", "the"),
+    ("th", "the"),
+    ("yu", "you"),
+    ("yuo", "you"),
+    ("ya", "you"),
+    ("cn", "can"),
+    ("cna", "can"),
+    ("cud", "could"),
+    ("cld", "could"),
+    ("wud", "would"),
+    ("wld", "would"),
+    ("shud", "should"),
+    ("hav", "have"),
+    ("hv", "have"),
+    ("wana", "want to"),
+    ("wnna", "want to"),
+    ("gona", "going to"),
+    ("gonna", "going to"),
+    ("dis", "this"),
+    ("dat", "that"),
+    ("thsi", "this"),
+    ("tihs", "this"),
+    ("taht", "that"),
+    ("plese", "please"),
+    ("pleas", "please"),
+    ("pleaze", "please"),
+    ("plss", "please"),
+    ("abit", "a bit"),
+    ("alot", "a lot"),
+    ("alittle", "a little"),
+    ("rly", "really"),
+    ("wat", "what"),
+    ("wut", "what"),
+    ("wht", "what"),
+    ("bc", "because"),
+    ("coz", "because"),
+    ("becuase", "because"),
+    ("nite", "night"),
+    ("lite", "light"),
+    ("brite", "bright"),
+    ("briter", "brighter"),
+    ("lowd", "loud"),
+    ("lowder", "louder"),
+    ("musik", "music"),
+    ("muzik", "music"),
+    ("skreen", "screen"),
+    ("sreen", "screen"),
+    ("sond", "sound"),
+    ("soudn", "sound"),
+    ("tunr", "turn"),
+    ("trun", "turn"),
+    ("tun", "turn"),
+    ("turnoff", "turn off"),
+    ("turnon", "turn on"),
+    ("switchoff", "switch off"),
+    ("shutoff", "shut off"),
+    ("mor", "more"),
+    ("evrything", "everything"),
+    ("everythin", "everything"),
+    ("wrk", "work"),
+    ("bri", "brightness"),
+    ("desktp", "desktop"),
+    ("wndow", "window"),
+    ("windo", "window"),
+    ("tho", "though"),
+    ("paus", "pause"),
+    ("pase", "pause"),
+    ("nigth", "night"),
+    ("nihgt", "night"),
+    ("ligth", "light"),
+    ("lihgt", "light"),
+    ("hole", "whole"),
+    ("ths", "this"),
+    ("trak", "track"),
+    ("mke", "make"),
+    ("mak", "make"),
+    ("clos", "close"),
+    ("al", "all"),
+    ("skrinshot", "screenshot"),
+    ("dnd", "do not disturb"),
+    ("wify", "wifi"),
+    ("pleese", "please"),
+    ("litle", "little"),
+    ("percnt", "percent"),
+    ("precent", "percent"),
+    ("ngiht", "night"),
+    ("notfis", "notifications"),
+    ("workspce", "workspace"),
+    ("wallpapr", "wallpaper"),
+    ("bluethooth", "bluetooth"),
+    ("kinda", "a bit"),
+    ("noo", "no"),
+    ("widnow", "window"),
+    ("moev", "move"),
+    ("mvoe", "move"),
+    ("oepn", "open"),
+    ("clsoe", "close"),
+    ("colse", "close"),
+    ("swich", "switch"),
+    ("volme", "volume"),
 ];
 
 /// What people say in front of a thing they want to have, or before an order
@@ -302,6 +600,68 @@ const WISHES: &[&str] = &[
     "it would be nice if",
     "itd be great if",
     "itd be nice if",
+    "it would be nice to",
+    "it would be lovely if",
+    "it would be good if",
+    "it would be cool if",
+    "it would be awesome if",
+    "itd be lovely if",
+    "itd be good if",
+    "i want to hear",
+    "i would like to hear",
+    "i should like to hear",
+    "id like to hear",
+    "id love to hear",
+    "let me hear",
+    "it would be nice to have",
+    "it would be good to have",
+    "it would be great to have",
+    "itd be nice to have",
+    "itd be great to have",
+    "i would love",
+    "i would love to have",
+    "id love to have",
+    "i would prefer",
+    "get me",
+    "can you get me",
+    "let me get",
+    "what about",
+    "hows about",
+    "time for",
+    "its time for",
+    "we need",
+    "we want",
+    "make sure",
+    "i think",
+    "i think i want",
+    "i think i need",
+    "back to",
+    "go back to",
+    "take me back to",
+    "bring me back to",
+    "im in the mood for",
+    "i feel like",
+];
+/// How somebody says what they do not want.
+const NO_WISHES: &[&str] = &[
+    "i dont want",
+    "i do not want",
+    "i dont want any",
+    "i dont want to have",
+    "i dont want to see",
+    "i dont want to see any",
+    "i dont need",
+    "i do not need",
+    "i dont need any",
+    "i dont like",
+    "i do not like",
+    "i dont want to hear",
+    "no more",
+    "without",
+    "enough of",
+    "enough with",
+    "get rid of",
+    "i can do without",
 ];
 
 /// What the cards make of a request. Anything but a whole fit is `No`.
@@ -313,6 +673,13 @@ pub fn read(request: &str, here: &Here) -> Read {
 }
 
 fn read_with(phrases: &[Phrase], request: &str, here: &Here) -> Read {
+    SEEN.set(Some(HashMap::new()));
+    let read = read_in_turn(phrases, request, here);
+    SEEN.set(None);
+    read
+}
+
+fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     let request = called(request);
     if let Some((place, text)) = searched(&request, here) {
         match one(phrases, &format!("search {place} for {text}"), here) {
@@ -322,6 +689,11 @@ fn read_with(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         }
     }
     match one(phrases, &request, here) {
+        Read::No => {}
+        read => return read,
+    }
+    let request = for_each(&request).unwrap_or(request);
+    match corrected(phrases, &request, here) {
         Read::No => {}
         read => return read,
     }
@@ -336,6 +708,23 @@ fn read_with(phrases: &[Phrase], request: &str, here: &Here) -> Read {
             ..reading
         });
     }
+    if let Some(reading) = opened(phrases, &request, here) {
+        return Read::One(reading);
+    }
+    if let Some(Read::One(reading)) = airplane(&request).map(|order| one(phrases, order, here)) {
+        return Read::One(Reading {
+            evidence: Evidence::Likely,
+            ..reading
+        });
+    }
+    if let Some(Read::One(reading)) = or_the_like(&request).map(|first| one(phrases, &first, here)) {
+        if reading.card.is_some_and(is_an_opening) && !reading.card.is_some_and(has_text) {
+            return Read::One(Reading {
+                evidence: Evidence::Likely,
+                ..reading
+            });
+        }
+    }
     match others(phrases, &request, here) {
         Read::No => talkback::needs(phrases, &request, here),
         read => read,
@@ -346,15 +735,192 @@ fn read_with(phrases: &[Phrase], request: &str, here: &Here) -> Read {
 fn called(request: &str) -> String {
     let request = request.split_whitespace().collect::<Vec<_>>().join(" ").replace(" per cent", "%");
     let is_yt = |word: &str| close_edge(open_edge(word)).eq_ignore_ascii_case("yt");
-    let called = request.split(' ').skip(request::greeting(&request));
+    let named: Vec<&str> = request.split(' ').collect();
+    let called = named[request::greeting(&request).max(courtesy::called(&named))..].iter().copied();
     let called: Vec<&str> = called.map(|word| if is_yt(word) { "youtube" } else { word }).collect();
     called.join(" ")
+}
+
+/// "Make my laptop go in flight mode" in the words the phrases have.
+fn airplane(request: &str) -> Option<&'static str> {
+    let words: Vec<String> = request.split(' ').map(|word| phrase::plain(close_edge(open_edge(word)))).collect();
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let words: Vec<&str> = bare(&words)[0]
+        .words
+        .iter()
+        .copied()
+        .filter(|word| !["the", "in", "to", "go", "put", "my", "computer", "laptop"].contains(word))
+        .collect();
+    const ON: &[&str] = &["turn", "switch", "on", "enable", "activate", "start", "enter", "use"];
+    const OFF: &[&str] = &["off", "disable", "stop", "exit", "leave", "end", "deactivate", "out", "of"];
+    let at = words
+        .windows(2)
+        .position(|two| ["airplane", "aeroplane", "flight", "plane", "aircraft"].contains(&two[0]) && two[1] == "mode")?;
+    let rest: Vec<&str> = words[..at].iter().chain(&words[at + 2..]).copied().collect();
+    if !rest.iter().all(|word| ON.contains(word) || OFF.contains(word)) {
+        return None;
+    }
+    let is_off = rest.iter().any(|word| OFF.contains(word));
+    Some(if is_off { "turn off airplane mode" } else { "turn on airplane mode" })
+}
+
+/// "Open Paint or something like it" asks for Paint, and "open Edge or whatever
+/// browser there is" for the browser.
+fn or_the_like(request: &str) -> Option<String> {
+    const LIKE: &[&str] = &["something", "anything", "whatever", "whichever", "any", "another", "some", "similar", "the", "a", "one"];
+    const SAYS: &[&str] = &["like", "similar", "whatever", "whichever", "any", "another", "other", "else"];
+    const KINDS: &[&str] = &["browser", "terminal", "editor", "music"];
+    let words: Vec<&str> = request.split(' ').map(close_edge).collect();
+    let small: Vec<String> = words.iter().map(|word| word.to_lowercase()).collect();
+    let at = (2..small.len().saturating_sub(1)).find(|at| small[*at] == "or" && LIKE.contains(&small[at + 1].as_str()))?;
+    let tail = &small[at + 1..];
+    if !tail.iter().any(|word| SAYS.contains(&word.as_str())) || tail.iter().any(|word| ORDERS.contains(&word.as_str()) && word != "open") {
+        return None;
+    }
+    let kind = KINDS.iter().find(|kind| tail.iter().any(|word| word == *kind));
+    Some(kind.map_or_else(|| words[..at].join(" "), |kind| format!("open the {kind}")))
+}
+
+/// Several things to open, or one with more said around it, see `opening`.
+fn opened(phrases: &[Phrase], request: &str, here: &Here) -> Option<Reading> {
+    let words: Vec<&str> = request.split(' ').collect();
+    let said = bare(&words)[0].words;
+    let start = words.len() - words.iter().skip_while(|word| !said.first().is_some_and(|first| first == *word)).count();
+    let bare = words[start..start + said.len()].join(" ");
+    // "Ff" is Firefox here, and not to skip a part.
+    let seen = RefCell::new(HashMap::<String, opening::Names>::new());
+    let look = |name: &str| match held(phrases, &format!("open {name}"), here, Kind::May) {
+        Read::One(reading) if reading.card.is_some_and(|card| (is_an_opening(card) || card.id.starts_with("panel.")) && !has_text(card)) => match &reading.values[..] {
+            [app] if apps::is_open(&app.id, here) => opening::Names::Runs,
+            _ => opening::Names::Opens,
+        },
+        _ => opening::Names::Nothing,
+    };
+    let names = |name: &str| *seen.borrow_mut().entry(name.into()).or_insert_with(|| look(name));
+    let is_order = |text: &str| one(phrases, text, here) != Read::No;
+    let in_named = in_browser(&bare, here);
+    let bare = in_named.as_deref().unwrap_or(&bare);
+    // "Turn off dark mode in Firefox" is not about the whole desktop.
+    let opens = |reading: &Reading| reading.card.is_some_and(is_an_opening);
+    match in_named.as_deref().map(|text| one(phrases, text, here)) {
+        Some(Read::One(reading)) if opens(&reading) => {
+            return Some(Reading {
+                evidence: Evidence::Likely,
+                ..reading
+            })
+        }
+        _ => {}
+    }
+    let orders = opening::orders(bare, &names, &is_order).or_else(|| opening::orders(&written_out(bare)?, &names, &is_order))?;
+    let reading = match &orders[..] {
+        // Three terminals are three windows, and a list has each thing once.
+        all if all.len() <= MOST && (1..all.len()).any(|at| all[..at].contains(&all[at])) => {
+            let read = |order: &String| match one(phrases, order, here) {
+                Read::One(reading) if !reading.actions.is_empty() => Some(reading),
+                _ => None,
+            };
+            let all = all.iter().map(read).collect::<Option<Vec<Reading>>>()?;
+            let mut done: Vec<&str> = all.iter().map(|one| one.done.as_str()).collect();
+            done.dedup();
+            Some(Reading {
+                card: None,
+                values: Vec::new(),
+                title: all.iter().map(|one| one.title.as_str()).collect::<Vec<_>>().join("\n"),
+                done: done.join(" "),
+                actions: all.iter().flat_map(|one| one.actions.clone()).collect(),
+                evidence: Evidence::Likely,
+            })
+        }
+        [only] => match one(phrases, only, here) {
+            Read::One(reading) => Some(reading),
+            _ => None,
+        },
+        orders => listed(phrases, orders, here),
+    };
+    reading.map(|reading| Reading {
+        evidence: Evidence::Likely,
+        ..reading
+    })
+}
+
+/// "Open YouTube in Firefox" and "a private Firefox window" without the browser,
+/// if that is the one that opens anyway.
+fn in_browser(request: &str, here: &Here) -> Option<String> {
+    let words: Vec<&str> = request.split(' ').collect();
+    let is_browser = |word: &str| match (slot::take(Slot::App, &[word], here), slot::take(Slot::App, &["browser"], here)) {
+        (slot::Took::Yes(app), slot::Took::Yes(browser)) => app.id == browser.id,
+        _ => false,
+    };
+    let at = words.iter().rposition(|word| is_browser(word))?;
+    let plain: Vec<String> = words.iter().map(|word| phrase::plain(word)).collect();
+    if plain.iter().any(|word| ["private", "incognito"].contains(&word.as_str())) {
+        const AROUND: &[&str] = &[
+            "open",
+            "start",
+            "launch",
+            "a",
+            "an",
+            "new",
+            "in",
+            "with",
+            "window",
+            "mode",
+            "tab",
+            "the",
+            "my",
+            "private",
+            "incognito",
+            "i",
+            "need",
+            "want",
+            "give",
+            "me",
+        ];
+        let is_all = (0..words.len()).all(|other| other == at || AROUND.contains(&plain[other].as_str()));
+        return is_all.then(|| "open a private window".into());
+    }
+    let is_end = at + 1 == words.len() && at > 1 && ["in", "with", "on", "using"].contains(&plain[at - 1].as_str());
+    is_end.then(|| words[..at - 1].join(" "))
+}
+
+/// What a request in no known order of words says about a window, see `gist`.
+fn about_a_window(request: &str, here: &Here) -> Option<Reading> {
+    let long = written_out(request);
+    let request = long.as_deref().unwrap_or(request);
+    let words: Vec<&str> = request.split(' ').map(|word| close_edge(open_edge(word))).filter(|word| !word.is_empty()).collect();
+    let reading = gist::read(bare(&words)[0].words, here)?;
+    Some(opened_there(&reading, here).unwrap_or(reading))
 }
 
 /// The request in other words that mean the same, and what the cards make of
 /// those. It is an order with a word or two in an unusual place, so it is never
 /// more than likely.
 fn others(phrases: &[Phrase], request: &str, here: &Here) -> Read {
+    let mut why_not = None;
+    if let Some((reading, _)) = reworded(phrases, request, here, &mut why_not) {
+        return Read::One(reading);
+    }
+    if let Some(reading) = unmarked(phrases, request, here).and_then(|parts| listed(phrases, &parts, here)) {
+        return Read::One(reading);
+    }
+    // What is left takes a request apart, and "so they're stacked" is no remark.
+    if let Some(reading) = about_a_window(request, here) {
+        return Read::One(reading);
+    }
+    match look(request, here) {
+        Read::No => {}
+        read => return read,
+    }
+    match run_on(phrases, written_out(request).as_deref().unwrap_or(request), here) {
+        // Such as that the theme is a dark one already.
+        Read::No => why_not.map_or(Read::No, Read::Out),
+        read => read,
+    }
+}
+
+/// An order for one thing in other words, with the words that fit. `why_not` is
+/// why a card that fits cannot run.
+fn reworded(phrases: &[Phrase], request: &str, here: &Here, why_not: &mut Option<String>) -> Option<(Reading, String)> {
     let words = words_of(request);
     let words: Vec<String> = bare(&words)[0].words.iter().map(|word| phrase::plain(word)).collect();
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
@@ -363,12 +929,16 @@ fn others(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         ..reading
     };
     // A text to search for is never touched.
-    let order = |text: &str, kind: Kind| match held(phrases, text, here, kind) {
-        Read::One(reading) if !reading.card.is_some_and(has_text) => Some(likely(reading)),
+    let mut order = |text: &str, kind: Kind| match held(phrases, text, here, kind) {
+        Read::One(reading) if !reading.card.is_some_and(has_text) => Some((likely(reading), String::from(text))),
+        Read::Out(why) => {
+            why_not.get_or_insert(why);
+            None
+        }
         _ => None,
     };
     if let Some(reading) = placed(phrases, &words, here) {
-        return Read::One(likely(reading));
+        return Some((likely(reading), words.join(" ")));
     }
     let long = written_out(&words.join(" "));
     let long = long
@@ -376,38 +946,327 @@ fn others(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         .and_then(|long| spelled_out(&long.split(' ').collect::<Vec<_>>()))
         .or(long)
         .or_else(|| spelled_out(&words));
-    if let Some(reading) = long.as_deref().and_then(|long| order(long, Kind::May)) {
-        return Read::One(reading);
+    if let Some(found) = long.as_deref().and_then(|long| order(long, Kind::May)) {
+        return Some(found);
     }
     let words: Vec<&str> = long.as_deref().map_or(words, |long| long.split(' ').collect());
-    // Nobody puts it back after "a while", so the user reads what the plan is. A
-    // card that could do that asks how long it is.
-    if let [before @ .., "for", "a", "while" | "bit" | "moment" | "second" | "sec"] = &words[..] {
-        match talkback::needs(phrases, request, here) {
-            Read::No => {}
-            asks => return asks,
+    // "So loud" says what is wrong. In "so, lock it" the "so" says nothing.
+    if let ["so" | "So", quality] = request.split(' ').collect::<Vec<_>>()[..] {
+        if let Some(found) = order(&format!("its too {}", phrase::plain(close_edge(quality))), Kind::May) {
+            return Some(found);
         }
-        if let Some(reading) = order(&before.join(" "), Kind::May) {
-            return Read::One(reading);
+    }
+    // "Turn the keyboard light on" and "turn on the keyboard light" are the same.
+    if let Some(found) = turned(&words).and_then(|text| order(&text, Kind::Say)) {
+        return Some(found);
+    }
+    // "This little window" is this window.
+    if let Some(found) = without_size(&words).and_then(|text| order(&text, Kind::May)) {
+        return Some(found);
+    }
+    let (start, end) = without_courtesy(&words, BEHIND);
+    let words = &words[start..end];
+    let plainer = plainer(words);
+    if let Some(found) = plainer.as_ref().and_then(|words| order(&words.join(" "), Kind::May)) {
+        return Some(found);
+    }
+    let words = plainer.as_deref().unwrap_or(words);
+    // Nobody puts it back after "a while", so the user reads what the plan is.
+    if let [before @ .., "for", "a", "while" | "bit" | "moment" | "second" | "sec" | "minute" | "min"] = words {
+        // "Go on for a minute" wants the music to stop behind it.
+        let plays = |found: &(Reading, String)| found.0.card.is_some_and(|card| card.id == "media.play");
+        if let Some(found) = order(&before.join(" "), Kind::May).filter(|found| !plays(found)) {
+            return Some(found);
         }
+    }
+    // "Like on Windows" only says where somebody has seen it.
+    let like = |at: &usize| matches!(words[*at..], ["like", "on" | "in", "windows" | "mac" | "macos" | "my" | "a" | "the", ..]);
+    // The list of time zones opens for "set the time zone to Lisbon" as well.
+    let is_zone = |at: &usize| words[*at] == "to" && ["zone", "timezone"].contains(&words[at - 1]);
+    let is_keys = |at: &usize| *at + 2 == words.len() && words[*at] == "like" && words[at + 1].contains('+');
+    let words = (2..words.len()).find(|at| like(at) || is_keys(at) || is_zone(at)).map_or(words, |at| &words[..at]);
+    // "Grab a bit of the screen to paste in Slack" and "take a screenshot for my
+    // teacher" say what the picture is for.
+    let is_for = |at: &usize| match words[*at..] {
+        ["to", does, ..] => ["paste", "show", "use", "keep", "have", "look", "explain"].contains(&does),
+        ["for", _, ..] => !words[*at..].iter().any(|word| WHEN.contains(word) || is_a_time(word)),
+        _ => false,
+    };
+    if let Some(at) = (2..words.len().saturating_sub(1)).find(is_for) {
+        let shows = |found: &(Reading, String)| {
+            found
+                .0
+                .card
+                .is_some_and(|card| card.id.starts_with("shot.") || ["pick.color", "read.text"].contains(&card.id))
+        };
+        if let Some(found) = order(&words[..at].join(" "), Kind::Say).filter(shows) {
+            return Some(found);
+        }
+    }
+    // "I want the bar at the top again". What plays again starts over, so there it
+    // is no order for the same as without the word.
+    let (words, again) = match words {
+        [before @ .., last @ ("again" | "anymore")] if before.len() > 1 => (before, *last == "again"),
+        [before @ .., "off" | "away", "completely" | "entirely" | "altogether" | "fully"] if !before.is_empty() => (&words[..words.len() - 1], false),
+        _ => (words, false),
+    };
+    let plays = |found: &(Reading, String)| found.0.card.is_some_and(|card| card.things.contains(&"music"));
+    if let Some(found) = order(&words.join(" "), Kind::Say).filter(|found| !(again && plays(found))) {
+        return Some(found);
     }
     // "Pause the music while I answer the phone" is an order for now.
     // "Turn the touchpad off while I type" is one for always.
     const ALWAYS: &[&str] = &["type", "typing", "write", "writing", "click", "scroll", "scrolling", "drag", "press", "hold", "move"];
     let meanwhile = |at: &usize| matches!(words[*at..], ["while", "i" | "im" | "ive" | "we" | "were", does, ..] if !ALWAYS.contains(&does));
     if let Some(at) = (1..words.len()).find(meanwhile) {
-        if let Some(reading) = order(&words[..at].join(" "), Kind::Say) {
-            return Read::One(reading);
+        if let Some(found) = order(&words[..at].join(" "), Kind::Say) {
+            return Some(found);
         }
     }
-    if let Some(reading) = with_is(&words).and_then(|text| order(&text, Kind::May)) {
-        return Read::One(reading);
+    if let Some(found) = with_is(words).and_then(|text| order(&text, Kind::May)) {
+        return Some(found);
     }
-    if let Some(reading) = wished(&words).iter().find_map(|text| order(text, Kind::Say)) {
-        return Read::One(reading);
+    if let Some(found) = complaints(words).iter().find_map(|text| order(text, Kind::May)) {
+        return Some(found);
     }
-    run_on(phrases, written_out(request).as_deref().unwrap_or(request), here)
+    // "Volume's too low".
+    const HOW: &[&str] = &["too", "so", "way", "far", "much", "a", "really", "not", "gone", "broken", "still"];
+    if let Some((thing, next)) = words
+        .iter()
+        .position(|word| HOW.contains(word))
+        .filter(|at| (1..3).contains(at))
+        .and_then(|at| Some((words[at - 1].strip_suffix('s')?, at)))
+    {
+        let words = [&words[..next - 1], &[thing, "is"], &words[next..]].concat();
+        let ways = [vec![words.join(" ")], complaints(&words)].concat();
+        if let Some(found) = ways.iter().filter(|_| thing.len() > 2).find_map(|text| order(text, Kind::May)) {
+            return Some(found);
+        }
+    }
+    if let Some(found) = without_a_bit(words).and_then(|words| order(&words.join(" "), Kind::May)) {
+        return Some(found);
+    }
+    // "Bigger text".
+    const MORE_OF: &[&str] = &["bigger", "smaller", "larger", "louder", "quieter", "brighter", "darker"];
+    if let [more, thing @ ..] = words {
+        if MORE_OF.contains(more) && (1..4).contains(&thing.len()) {
+            if let Some(found) = order(&format!("make the {} {more}", thing.join(" ")), Kind::Say) {
+                return Some(found);
+            }
+        }
+    }
+    let wishes = wished(words);
+    let found = wishes.iter().find_map(|text| order(text, Kind::Say));
+    // "I want some music" has no verb for it.
+    let found = found.or_else(|| wishes.first().and_then(|text| order(text, Kind::May)));
+    found.filter(|found| !(again && plays(found)))
 }
+
+/// "Turn the light on" as "turn on the light", and the other way round.
+fn turned(words: &[&str]) -> Option<String> {
+    const TURNS: &[&str] = &["turn", "switch", "put", "get", "flip"];
+    const ENDS: &[&str] = &["on", "off"];
+    match words {
+        [verb, end, thing @ ..] if TURNS.contains(verb) && ENDS.contains(end) && !thing.is_empty() => Some(format!("turn {} {end}", thing.join(" "))),
+        [verb, thing @ .., end] if TURNS.contains(verb) && ENDS.contains(end) && !thing.is_empty() => Some(format!("turn {end} {}", thing.join(" "))),
+        _ => None,
+    }
+}
+
+/// "This tiny window" without what it is like. "The small window" may be another.
+fn without_size(words: &[&str]) -> Option<String> {
+    const SIZES: &[&str] = &[
+        "little", "small", "tiny", "big", "huge", "large", "giant", "stupid", "annoying", "damn", "whole", "entire", "silly", "ugly",
+    ];
+    const WINDOWS: &[&str] = &["window", "app", "program", "thing"];
+    let at = words
+        .windows(3)
+        .position(|three| ["this", "that"].contains(&three[0]) && SIZES.contains(&three[1]) && WINDOWS.contains(&three[2]))?;
+    Some([&words[..=at], &words[at + 2..]].concat().join(" "))
+}
+
+/// A wish about the look that fits no phrase, by its words. See `wish.rs`.
+fn look(request: &str, here: &Here) -> Read {
+    let request = written_out(request).unwrap_or_else(|| request.into());
+    let words: Vec<String> = request
+        .split(' ')
+        .map(|word| phrase::plain(close_edge(open_edge(word))))
+        .filter(|word| !word.is_empty())
+        .collect();
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let Some(said) = wish::read(&words).or_else(|| wish_behind_a_remark(&request)) else {
+        return Read::No;
+    };
+    let (id, value) = said.split_once('=').unwrap_or((said, ""));
+    let values = Some(value).filter(|value| !value.is_empty()).into_iter().map(|value| cards::Value {
+        id: value.into(),
+        says: value.into(),
+    });
+    match cards::find(id).map(|card| cards::act(card, values.collect(), Evidence::Likely, here)) {
+        Some(Ok(reading)) => Read::One(reading),
+        Some(Err(why)) => Read::Out(why),
+        None => Read::No,
+    }
+}
+
+/// "I have lost my glasses, give me big letters".
+fn wish_behind_a_remark(request: &str) -> Option<&'static str> {
+    let parts = parts(request);
+    let tells = |part: &&String| is_remark(part) && cover::names_nothing(part);
+    let orders: Vec<&String> = parts.iter().filter(|part| !tells(part)).collect();
+    if orders.is_empty() || orders.len() == parts.len() {
+        return None;
+    }
+    let words: Vec<String> = orders.iter().flat_map(|part| part.split(' ')).map(phrase::plain).collect();
+    wish::read(&words.iter().map(String::as_str).collect::<Vec<_>>())
+}
+
+/// The words without the small ones that change nothing where they are: "turn the
+/// volume to about 30", "bar at the top please so I can see it". `None` if there
+/// are none.
+fn plainer<'a>(words: &[&'a str]) -> Option<Vec<&'a str>> {
+    const SMALL: &[&str] = &[
+        "please", "pls", "just", "really", "actually", "maybe", "possibly", "kindly", "perhaps", "simply", "quickly", "somehow",
+    ];
+    const ABOUT: &[&str] = &["about", "around", "roughly", "approximately", "exactly", "like", "say", "circa", "precisely"];
+    let is_number =
+        |word: &&str| word.starts_with(|c: char| c.is_ascii_digit()) || ["half", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"].contains(word);
+    let is_small = |at: usize| SMALL.contains(&words[at]) || ABOUT.contains(&words[at]) && words.get(at + 1).is_some_and(is_number);
+    let kept: Vec<&str> = (0..words.len()).filter(|at| !is_small(*at)).map(|at| words[at]).collect();
+    (kept.len() < words.len() && !kept.is_empty()).then_some(kept)
+}
+
+/// What the cards make of a request that takes something back: "volume to 40, no,
+/// 50", "no, I meant the sound", "mute the mic, not the sound".
+fn corrected(phrases: &[Phrase], request: &str, here: &Here) -> Read {
+    let likely = |read: Read| match read {
+        Read::One(reading) if !reading.card.is_some_and(has_text) => Read::One(Reading {
+            evidence: Evidence::Likely,
+            ..reading
+        }),
+        Read::Out(why) => Read::Out(why),
+        _ => Read::No,
+    };
+    let Some(said) = courtesy::corrected(request) else {
+        return contrasted(request).map_or(Read::No, |kept| likely(one(phrases, &kept, here)));
+    };
+    let plain: Vec<String> = said.after.split(' ').map(|word| phrase::plain(close_edge(open_edge(word)))).collect();
+    let after = contrasted(&said.after).unwrap_or_else(|| said.after.clone());
+    if said.before.is_empty() {
+        return match likely(one(phrases, &after, here)) {
+            Read::No => {
+                let found = reworded(phrases, &after, here, &mut None);
+                // "I wanted the light theme".
+                let says_which_way = plain.len() > 1
+                    && plain
+                        .last()
+                        .is_some_and(|word| ["up", "down", "on", "off", "left", "right", "top", "bottom"].contains(&word.as_str()));
+                let found = found.or_else(|| {
+                    // "I meant the microphone" does not say what to do with it.
+                    let names = |reading: &Reading| reading.card.is_some_and(|card| card.id.starts_with("theme.") || is_an_opening(card)) || says_which_way;
+                    reworded(phrases, &format!("i want {after}"), here, &mut None).filter(|(reading, _)| names(reading))
+                });
+                found.map_or(Read::No, |(reading, _)| Read::One(reading))
+            }
+            read => read,
+        };
+    }
+    // "Remind me to restart, I mean shut down" is still a reminder, and "at 7,
+    // actually, mute the sound" is still for later.
+    const LATER: &[&str] = &["remind", "reminder", "timer", "alarm", "later", "tomorrow", "tonight", "soon"];
+    let before: Vec<String> = said.before.split(' ').map(|word| phrase::plain(close_edge(open_edge(word)))).collect();
+    let says_when = |(at, word): (usize, &String)| {
+        let word = word.as_str();
+        let is_in = || ["in", "at"].contains(&word) && before.get(at + 1).is_some_and(|next| is_a_time(next));
+        WHEN.contains(&word) || LATER.contains(&word) || is_in()
+    };
+    if before.iter().enumerate().any(says_when) {
+        return Read::No;
+    }
+    // In "open Firefox, I mean close it" nothing says which window that is.
+    if plain.iter().any(|word| ["it", "them"].contains(&word.as_str())) {
+        return Read::No;
+    }
+    // The new words take the place of the last ones: "volume to 40" and "50".
+    let before: Vec<&str> = said.before.split(' ').collect();
+    let ways = (1..before.len()).rev().take(6).map(|end| format!("{} {after}", before[..end].join(" ")));
+    let clear = [after.clone()].into_iter().chain(ways).map(|way| likely(held(phrases, &way, here, Kind::Say)));
+    clear.into_iter().find(|read| *read != Read::No).unwrap_or_else(|| likely(one(phrases, &after, here)))
+}
+
+/// True for the word behind "in" or "at" when that is a time: "in ten minutes".
+fn is_a_time(word: &str) -> bool {
+    const TIMES: &[&str] = &[
+        "a", "an", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "fifteen", "twenty", "thirty", "half", "noon", "midnight", "night",
+    ];
+    word.starts_with(|c: char| c.is_ascii_digit()) || TIMES.contains(&word)
+}
+
+/// "Mute the mic, not the sound" without the thing it is not about. `None` for
+/// anything else. "Mute everything, not Spotify" makes an exception.
+fn contrasted(request: &str) -> Option<String> {
+    const NOT: &[&[&str]] = &[&["and", "not"], &["but", "not"], &["not"], &["rather", "than"], &["instead", "of"]];
+    const ALL: &[&str] = &[
+        "all",
+        "every",
+        "everything",
+        "any",
+        "do",
+        "does",
+        "did",
+        "is",
+        "are",
+        "was",
+        "if",
+        "when",
+        "why",
+        "its",
+        "im",
+    ];
+    let words: Vec<&str> = request.split(' ').collect();
+    let plain: Vec<String> = words.iter().map(|word| phrase::plain(close_edge(open_edge(word)))).collect();
+    let said: Vec<&str> = plain.iter().map(String::as_str).collect();
+    let (at, long) = (1..said.len()).find_map(|at| NOT.iter().find(|not| said[at..].starts_with(not)).map(|not| (at, not.len())))?;
+    let (kept, other) = (&said[..at], &said[at + long..]);
+    let is_order = |word: &&str| ORDERS.contains(word) || MORE.contains(word) || WHEN.contains(word);
+    // To mute the sound but not the alarm is more than Makase can do.
+    const SOUNDS: &[&str] = &[
+        "alarm",
+        "alarms",
+        "reminder",
+        "reminders",
+        "timer",
+        "timers",
+        "call",
+        "calls",
+        "music",
+        "song",
+        "video",
+        "videos",
+        "game",
+        "notifications",
+        "messages",
+        "app",
+        "meeting",
+    ];
+    let is_part = || {
+        other.iter().any(|word| SOUNDS.contains(word))
+            && kept
+                .iter()
+                .any(|word| ["sound", "sounds", "audio", "volume", "speakers", "notifications", "alerts", "popups", "computer"].contains(word))
+    };
+    let other_is_app = || other.iter().any(|word| apps::is_known(word)) && !kept.iter().any(|word| apps::is_known(word));
+    let fits = (1..=4).contains(&other.len())
+        && !other.iter().any(is_order)
+        && !kept.iter().any(|word| ALL.contains(word))
+        && (!cover::names_nothing(&other.join(" ")) || other.ends_with(&["1"]) || other.iter().any(|word| apps::is_known(word)));
+    (fits && !other_is_app() && !is_part()).then(|| words[..at].join(" "))
+}
+
+/// Words for a time or a condition. What they are in is more than an order.
+const WHEN: &[&str] = &[
+    "when", "whenever", "if", "until", "till", "unless", "except", "before", "after", "while", "every", "always", "never", "once",
+];
 
 fn has_text(card: &cards::Card) -> bool {
     card.slots.iter().any(|(_, slot)| *slot == Slot::Text)
@@ -437,17 +1296,26 @@ pub fn written_out(request: &str) -> Option<String> {
             "n" | "nd" => !before.is_empty() && !after.is_empty(),
             "r" => after.ends_with("ing") || ["too", "so", "not", "my", "the", "gone"].contains(&after),
             "calc" => !before.contains("office"),
+            // These are words too: "fill the hole", "call Al", "a diss track".
+            "hole" => ["screen", "thing", "desktop"].contains(&after),
+            "al" => ["the", "my", "windows", "apps", "sound", "sounds", "notifications"].contains(&after),
+            "dis" => after != "track",
+            "lite" => ["nite", "night", "keyboard"].contains(&before) || ["theme", "mode"].contains(&after),
             _ => true,
         }
     };
     let full = |at: usize| {
         let after = plain.get(at + 1).map_or("", String::as_str);
         let is_number = || after.trim_end_matches('%').bytes().all(|byte| byte.is_ascii_digit()) && !after.is_empty();
+        // "Go 2 worksapce 3".
+        let is_slip = || at + 3 == plain.len() && after.len() > 7 && plain[at + 2].bytes().all(|byte| byte.is_ascii_digit());
         let is_mode = || matches!(plain.get(at + 2).map(String::as_str), Some("mode" | "theme"));
         // "Move this 2 workspace 4" and "the screen is 2 bright".
         let long = match plain[at].as_str() {
-            "2" if at > 0 && (["workspace", "ws", "the", "my", "max", "full"].contains(&after) || is_number() || is_mode()) => "to",
+            "2" if at > 0 && (["workspace", "ws", "the", "my", "max", "full"].contains(&after) || is_number() || is_mode() || is_slip()) => "to",
             "2" if ["bright", "dark", "loud", "quiet", "small", "big", "tiny", "dim", "hot", "slow", "fast", "much"].contains(&after) => "too",
+            // "Go too workspace 5".
+            "too" if at > 0 && (["workspace", "the", "my", "desktop"].contains(&after) || is_number()) => "to",
             word => in_full(word),
         };
         (long != plain[at] && fits(at)).then(|| words[at].replace(close_edge(open_edge(words[at])), long))
@@ -455,6 +1323,55 @@ pub fn written_out(request: &str) -> Option<String> {
     let all: Vec<Option<String>> = (0..words.len()).map(full).collect();
     let said = all.iter().zip(&words).map(|(long, word)| long.clone().unwrap_or_else(|| (*word).into()));
     all.iter().any(Option::is_some).then(|| said.collect::<Vec<_>>().join(" "))
+}
+
+/// A request as the model should get it: in full words, without the courtesy around
+/// it and without the remarks that are no part of the order. "No gaps no borders"
+/// gets its comma.
+pub fn tidied(request: &str) -> String {
+    // What somebody is reminded of or looks for stays as it was typed.
+    const TEXT: &[&str] = &[
+        "remind",
+        "reminder",
+        "reminders",
+        "search",
+        "google",
+        "look",
+        "find",
+        "say",
+        "says",
+        "type",
+        "write",
+        "note",
+        "message",
+        "bind",
+        "call",
+    ];
+    let long = written_out(request).unwrap_or_else(|| request.into());
+    let long = for_each(&long).unwrap_or(long);
+    let words: Vec<&str> = long.split_whitespace().collect();
+    let words = &words[courtesy::called(&words)..];
+    let bare: Vec<&str> = words.iter().map(|word| close_edge(open_edge(word))).collect();
+    let (start, end) = without_courtesy(&bare, BEHIND_TEXT);
+    let small: Vec<String> = bare.iter().map(|word| phrase::plain(word)).collect();
+    let has_text = small.iter().any(|word| TEXT.contains(&word.as_str())) || request.contains(['"', ':']);
+    let mut out: Vec<String> = Vec::new();
+    for at in start..end {
+        let again = small[at] == "no" && small[start] == "no" && at > start + 1;
+        if let Some(last) = out.last_mut().filter(|last| again && !has_text && !last.ends_with(',')) {
+            last.push(',');
+        }
+        out.push(words[at].into());
+    }
+    let text = out.join(" ").trim_end_matches([',', ' ']).to_string();
+    if has_text {
+        return text;
+    }
+    let (remarks, orders): (Vec<String>, Vec<String>) = parts(&text).into_iter().partition(|part| is_remark(part) || is_all_courtesy(part));
+    if remarks.is_empty() || orders.is_empty() || orders.iter().any(|order| points(order)) {
+        return text;
+    }
+    orders.join(" and ")
 }
 
 /// The words with the short forms of a chat written out. `None` without one.
@@ -484,6 +1401,100 @@ fn with_is(words: &[&str]) -> Option<String> {
     fits.then(|| [thing, &["is"], rest].concat().join(" "))
 }
 
+/// What is wrong, in the words the phrases have: "the screen is so dim" and "why
+/// is it so loud" as "the screen is too dim" and "its too loud".
+fn complaints(words: &[&str]) -> Vec<String> {
+    const SEEMS: &[&[&str]] = &[
+        &["i", "think"],
+        &["i", "find"],
+        &["i", "feel", "like"],
+        &["it", "seems", "like"],
+        &["it", "seems"],
+        &["seems", "like"],
+        &["it", "looks", "like"],
+        &["looks", "like"],
+        &["i", "guess"],
+    ];
+    const MUCH: &[&str] = &[
+        "way", "far", "much", "a", "bit", "little", "really", "still", "super", "very", "pretty", "rather", "quite", "always", "just", "kind", "sort", "of",
+    ];
+    const IS: &[&str] = &["is", "are", "was", "looks", "look", "feels", "seems", "sounds", "gets", "got"];
+    const IT: &[&str] = &["it", "this", "that", "its", "thats", "theyre", "these", "those"];
+    const ALIKE: &[(&str, &str)] = &[
+        ("tiny", "small"),
+        ("little", "small"),
+        ("huge", "big"),
+        ("large", "big"),
+        ("dim", "dark"),
+        ("low", "quiet"),
+        ("soft", "quiet"),
+        ("noisy", "loud"),
+        ("high", "loud"),
+    ];
+    let cut = SEEMS.iter().find(|seems| words.starts_with(seems)).map_or(0, |seems| seems.len());
+    let words = &words[cut..];
+    // "Can't hear a thing".
+    if let ["cant" | "cannot" | "can", rest @ ..] = words {
+        let text = rest.join(" ").replace("a thing", "anything");
+        return if words[0] != "can" || ["barely", "hardly"].iter().any(|word| rest.first() == Some(word)) {
+            vec![format!("i {} {text}", words[0])]
+        } else {
+            Vec::new()
+        };
+    }
+    let asked = match words {
+        ["why", "is" | "are", rest @ ..] => Some(rest),
+        _ => None,
+    };
+    let words = asked.unwrap_or(words);
+    // "It's a little loud" and "the text is pretty small".
+    let (words, much) = match words {
+        [before @ .., "bit" | "little" | "pretty" | "really" | "very" | "quite" | "rather" | "super", quality] if !before.is_empty() => (before, Some(*quality)),
+        _ => (words, None),
+    };
+    let words = &much.map_or(words.to_vec(), |quality| [words, &["too", quality]].concat())[..];
+    let [before @ .., how @ ("too" | "so"), quality] = words else {
+        return if cut > 0 { vec![words.join(" ")] } else { Vec::new() };
+    };
+    let long = before.iter().rposition(|word| !MUCH.contains(word)).map_or(0, |last| last + 1);
+    let before = &before[..long];
+    let (thing, is) = match before {
+        [thing @ .., is] if IS.contains(is) => (thing, *is),
+        _ => (before, "is"),
+    };
+    if *how == "so" && thing.is_empty() && asked.is_none() {
+        return Vec::new();
+    }
+    let all = [Some(*quality), ALIKE.iter().find(|(one, _)| one == quality).map(|(_, other)| *other)];
+    let say = |quality: &str| match thing {
+        [] => format!("its too {quality}"),
+        [it] if IT.contains(it) => format!("its too {quality}"),
+        _ => format!("{} {is} too {quality}", thing.join(" ")),
+    };
+    all.into_iter().flatten().map(say).collect()
+}
+
+/// "Make it a little less bright" without how much. `None` if it does not say.
+fn without_a_bit<'a>(words: &[&'a str]) -> Option<Vec<&'a str>> {
+    const BITS: &[&[&str]] = &[
+        &["just", "a", "little", "bit"],
+        &["a", "little", "bit"],
+        &["a", "tiny", "bit"],
+        &["a", "wee", "bit"],
+        &["a", "little"],
+        &["a", "bit"],
+        &["a", "tad"],
+        &["a", "touch"],
+        &["a", "notch"],
+        &["slightly"],
+        &["somewhat"],
+        &["by", "a", "bit"],
+        &["ever", "so", "slightly"],
+    ];
+    let (at, long) = (0..words.len()).find_map(|at| BITS.iter().filter(|bit| words[at..].starts_with(bit)).map(|bit| (at, bit.len())).max())?;
+    (long < words.len()).then(|| [&words[..at], &words[at + long..]].concat())
+}
+
 /// A wish as an order: "I want the bar hidden", "the sound should be off",
 /// "can the text be bigger", "would you mind turning the music down".
 fn wished(words: &[&str]) -> Vec<String> {
@@ -499,25 +1510,68 @@ fn wished(words: &[&str]) -> Vec<String> {
         &["should", "go"],
         &["needs", "to", "go"],
     ];
-    const DOING: &[(&str, &str)] = &[
-        ("turning", "turn"),
-        ("switching", "switch"),
-        ("making", "make"),
-        ("opening", "open"),
-        ("closing", "close"),
-        ("putting", "put"),
-        ("moving", "move"),
-        ("showing", "show"),
-        ("hiding", "hide"),
-        ("locking", "lock"),
-        ("muting", "mute"),
-        ("starting", "start"),
-        ("setting", "set"),
-    ];
     // "Would you" is courtesy, and gone by now.
-    if let ["would" | "do", "you", "mind", doing, rest @ ..] | ["mind", doing, rest @ ..] = words {
-        let verb = DOING.iter().find(|(ing, _)| ing == doing);
-        return verb.map(|(_, verb)| [&[*verb], rest].concat().join(" ")).into_iter().collect();
+    let doing = match words {
+        ["would" | "do", "you", "mind", doing, rest @ ..] | ["mind", doing, rest @ ..] | ["how" | "what", "about", doing, rest @ ..] => Some((doing, rest)),
+        _ => None,
+    };
+    if let Some((verb, rest)) = doing.and_then(|(doing, rest)| Some((courtesy::verb_of(doing, ORDERS).or_else(|| courtesy::verb_of(doing, MORE))?, rest))) {
+        return vec![[&[verb], rest].concat().join(" ")];
+    }
+    // "I would like to hear the next song", without what is courtesy.
+    if let ["hear", thing @ ..] = words {
+        return vec![format!("play {}", thing.join(" "))];
+    }
+    // "I don't want the gaps", "no more animations".
+    let no = NO_WISHES.iter().map(|wish| wish.split(' ').collect::<Vec<_>>());
+    if let Some(long) = no.filter(|wish| words.starts_with(wish)).map(|wish| wish.len()).max().filter(|long| *long < words.len()) {
+        let thing = words[long..].join(" ");
+        return ["turn off", "hide", "stop", "disable"].iter().map(|verb| format!("{verb} {thing}")).collect();
+    }
+    // "Make the sound stop", "make the bar go away".
+    for ends in [&["stop"][..], &["go", "away"], &["disappear"], &["shut", "up"], &["be", "quiet"]] {
+        if let Some(thing) = words
+            .strip_prefix(&["make"])
+            .and_then(|rest| rest.strip_suffix(ends))
+            .filter(|thing| !thing.is_empty() && *thing != ["everything"])
+        {
+            let thing = thing.join(" ");
+            return ["turn off", "mute", "stop", "hide"].iter().map(|verb| format!("{verb} {thing}")).collect();
+        }
+    }
+    // "Should be louder", with nothing said about what.
+    if let ["should" | "must", "be", how @ ..] | ["needs" | "has" | "ought", "to", "be", how @ ..] = words {
+        return vec![format!("make it {}", how.join(" "))];
+    }
+    // "All the way down with the volume", "off with the lights".
+    if let Some(at) = words
+        .iter()
+        .position(|word| *word == "with")
+        .filter(|at| *at > 0 && ["up", "down", "off", "on"].contains(&words[at - 1]))
+    {
+        let (how, thing) = (words[..at].join(" "), words[at + 1..].join(" "));
+        return if ORDERS.contains(&words[0]) { Vec::new() } else { vec![format!("turn {thing} {how}")] };
+    }
+    // "The bar would look better at the bottom", "a darker theme would be nice".
+    let words = words.strip_prefix(&["i", "think"]).unwrap_or(words);
+    let better = (1..words.len()).find(|at| {
+        matches!(
+            words[*at..],
+            [
+                "would" | "might" | "could" | "should",
+                "look" | "be" | "work" | "feel",
+                "better" | "nicer" | "nice" | "good" | "great" | "best" | "cool" | "lovely",
+                ..
+            ]
+        ) && !matches!(words[*at + 3..], ["if" | "to", ..])
+    });
+    if let Some(at) = better {
+        let (thing, how) = (words[..at].join(" "), words[at + 3..].join(" "));
+        return if how.is_empty() {
+            vec![format!("use {thing}"), format!("give me {thing}"), format!("switch to {thing}"), thing]
+        } else {
+            ["move", "make", "put"].iter().map(|verb| format!("{verb} {thing} {how}")).collect()
+        };
     }
     let wish = WISHES.iter().map(|wish| wish.split(' ').collect::<Vec<_>>());
     let wish = wish.filter(|wish| words.starts_with(wish)).map(|wish| wish.len()).max();
@@ -527,7 +1581,35 @@ fn wished(words: &[&str]) -> Vec<String> {
         (Some(wish), _) => {
             let rest = &words[wish..];
             out.push(rest.join(" "));
-            let is_was = |at: &usize| ["was", "were"].contains(&rest[*at]);
+            // "I need bluetooth", "time for some music", "I could use bigger text".
+            let has = rest.join(" ");
+            out.extend(["open", "turn on", "play", "show", "take", "use"].iter().map(|verb| format!("{verb} {has}")));
+            if let ["listening", "to", thing @ ..] = rest {
+                out.push(format!("play {}", thing.join(" ")));
+            }
+            if let [more, thing @ ..] = rest {
+                out.push(format!("make the {} {more}", thing.join(" ")));
+            }
+            // "I want this window to float", "I want the bar to move to the left".
+            if let Some(at) = rest
+                .iter()
+                .position(|word| *word == "to")
+                .filter(|at| *at > 0 && *at + 1 < rest.len() && rest[*at + 1] != "be")
+            {
+                let (thing, does, how) = (rest[..at].join(" "), rest[at + 1], rest[at + 2..].join(" "));
+                out.push(format!("{does} {thing} {how}").trim_end().into());
+                out.push(format!("make {thing} {does} {how}").trim_end().into());
+                return out;
+            }
+            // "I want the sound turned off".
+            let rest: Vec<&str> = rest
+                .iter()
+                .copied()
+                .filter(|word| !["turned", "switched", "set", "moved", "placed"].contains(word))
+                .collect();
+            // "Make sure the wifi is off" is an order. "I think it is off" is none.
+            let is_now = |word: &str| words.starts_with(&["make", "sure"]) && ["is", "are"].contains(&word);
+            let is_was = |at: &usize| ["was", "were"].contains(&rest[*at]) || is_now(rest[*at]);
             let to_be = rest.windows(2).position(|pair| pair == ["to", "be"]).map(|at| (at, 2));
             match to_be.or_else(|| (1..rest.len()).find(is_was).map(|at| (at, 1))) {
                 Some((at, long)) => (rest[..at].to_vec(), rest[at + long..].to_vec()),
@@ -538,7 +1620,7 @@ fn wished(words: &[&str]) -> Vec<String> {
             }
         }
         // "Can the text be bigger"
-        (None, ["can" | "could", rest @ ..]) => match rest.iter().position(|word| *word == "be") {
+        (None, ["can" | "could", rest @ ..]) => match rest.iter().position(|word| ["be", "go", "move"].contains(word)) {
             Some(at) => (rest[..at].to_vec(), rest[at + 1..].to_vec()),
             None => return out,
         },
@@ -582,7 +1664,7 @@ fn wished(words: &[&str]) -> Vec<String> {
 fn placed(phrases: &[Phrase], words: &[&str], here: &Here) -> Option<Reading> {
     let at = words.iter().rposition(|word| ["on", "in"].contains(word)).filter(|at| *at > 0)?;
     let (order, place) = (words[..at].join(" "), words[at + 1..].join(" "));
-    let goes = |id: &str| id.starts_with("ws.") || id == "screen.next";
+    let goes = |id: &str| id == "screen.next" || id.starts_with("ws.") && id != "ws.scratch";
     let go = match held(phrases, &format!("go to {place}"), here, Kind::Say) {
         Read::One(go) if go.card.is_some_and(|card| goes(card.id)) => format!("go to {place}"),
         _ => return None,
@@ -605,6 +1687,10 @@ const MORE: &[&str] = &[
 ];
 const POLITE: &[&str] = &["please", "pls", "can", "could"];
 
+fn starts_an_order(word: &str) -> bool {
+    [ORDERS, MORE, POLITE].iter().any(|list| list.contains(&phrase::plain(word).as_str()))
+}
+
 /// True if there is an order among the words of a remark: "my head hurts lock the
 /// screen". "It won't close" and "the mic is open" have none.
 fn has_an_order(words: &[String]) -> bool {
@@ -625,17 +1711,115 @@ fn has_an_order(words: &[String]) -> bool {
 /// One of them has to be a remark, and the other one an order.
 fn run_on(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     const REMARKS: &[&str] = &[
-        "its", "it's", "i", "i'm", "im", "the", "my", "there's", "theres", "this", "that's", "thats", "because", "cause", "cuz", "cant", "can't", "cannot",
+        "its",
+        "it's",
+        "i",
+        "i'm",
+        "im",
+        "the",
+        "my",
+        "there's",
+        "theres",
+        "this",
+        "that's",
+        "thats",
+        "because",
+        "cause",
+        "cuz",
+        "cant",
+        "can't",
+        "cannot",
+        "bc",
+        "cos",
+        "coz",
+        "since",
+        "he's",
+        "hes",
+        "she's",
+        "shes",
+        "they're",
+        "theyre",
+        "we're",
+        "someone",
+        "someone's",
+        "someones",
+        "somebody",
+        "somebody's",
+        "people",
+    ];
+    const WHO: &[&str] = &["i", "he", "she", "we", "they", "it", "everyone", "everybody", "my", "the", "that", "this", "too", "so"];
+    const THEY: &[&str] = &["i", "he", "she", "we", "they", "you"];
+    // What an order ends with that no "I" goes on to describe.
+    const ENDS: &[&str] = &[
+        "on",
+        "off",
+        "up",
+        "down",
+        "bit",
+        "little",
+        "please",
+        "pls",
+        "me",
+        "now",
+        "back",
+        "it",
+        "this",
+        "again",
+        "louder",
+        "quieter",
+        "softer",
+        "seconds",
+        "secs",
+        "sec",
+        "minute",
+        "minutes",
+        "pause",
+        "mute",
+        "unmute",
+        "skip",
+        "next",
+        "mic",
+        "microphone",
+        "volume",
+        "sound",
+        "1",
+    ];
+    // "Pause the music dad is asleep". Any word may start that.
+    const IS: &[&str] = &["is", "are", "has", "keeps"];
+    const WHICH: &[&str] = &["that", "that's", "thats", "which", "who"];
+    const OPEN: &[&str] = &[
+        "window",
+        "windows",
+        "app",
+        "apps",
+        "program",
+        "programs",
+        "tab",
+        "one",
+        "ones",
+        "thing",
+        "everything",
+        "anything",
     ];
     const NOES: &[&str] = &["dont", "don't"];
     const JUST: &[&str] = &["just", "only", "instead", "rather"];
     let words: Vec<&str> = request.split(' ').collect();
-    let small: Vec<String> = words.iter().map(|word| close_edge(word).to_lowercase()).collect();
+    let low: Vec<String> = words.iter().map(|word| close_edge(word).to_lowercase()).collect();
     for at in 1..words.len() {
         let (before, after) = (words[..at].join(" "), words[at..].join(" "));
-        let small = small[at].as_str();
+        let small = low[at].as_str();
         let told_first = at > 1 && [ORDERS, POLITE, MORE].iter().any(|list| list.contains(&small)) && is_remark(&before);
-        let told_last = at + 1 < words.len() && REMARKS.contains(&small) && is_remark(&after);
+        let is = at + 2 < words.len() && IS.contains(&words[at + 1].to_lowercase().as_str());
+        // "The song I liked yesterday", "the window I just opened" and "the window that is frozen" say which one.
+        let says_which = THEY.contains(&small)
+            && !["am", "are", "cant", "can't", "cannot", "need", "hate", "gotta"].contains(&words.get(at + 1).map_or("", |word| word).to_lowercase().as_str())
+            && (words.len() - at < 4 || ["was", "were", "had", "just"].contains(&words[at + 1].to_lowercase().as_str()));
+        let names_one = |at: usize| WHICH.contains(&low[at].as_str()) && OPEN.contains(&low[at - 1].as_str());
+        let says_which = says_which || small == "whatever" || (at..words.len()).any(names_one);
+        let told_last = at + 1 < words.len() && !says_which && (REMARKS.contains(&small) || is) && is_remark(&after);
+        // "Close the window I opened" says which one. "Mute me I have to sneeze" says why.
+        let is_done = small == "it" || ENDS.contains(&phrase::plain(close_edge(words[at - 1])).as_str());
+        let told_last = told_last || is_done && parts(&before).len() == 1 && WHO.contains(&small) && (is_remark(&after) || is_aside(&after) || says_what_for(&after));
         // "I want to write open Obsidian". Only an opening is for that, see `several`.
         let told_aim = at > 2 && ["open", "start", "launch"].contains(&small) && says_what_for(&before);
         // "Don't close it just minimize it".
@@ -689,6 +1873,14 @@ fn searched(request: &str, here: &Here) -> Option<(&'static str, String)> {
     let words = &words[start..end];
     let plain: Vec<String> = words.iter().map(|word| phrase::plain(close_edge(word))).collect();
     let plain: Vec<&str> = plain.iter().map(String::as_str).collect();
+    // "Wikipedia Alan Turing" and "stack overflow borrow checker".
+    const PAGES: &[&[&str]] = &[&["wikipedia"], &["imdb"], &["stackoverflow"], &["stack", "overflow"], &["arch", "wiki"], &["archwiki"]];
+    if let Some(page) = PAGES.iter().find(|page| plain.starts_with(page) && plain.len() > page.len()) {
+        const SITE: &[&str] = &["page", "site", "website", "app", "please", "for", "is", "and", "or", "in", "on", "not", "open"];
+        let text = words[page.len()..].join(" ");
+        let is_text = !SITE.contains(&plain[page.len()]) && request::parts(&text).len() == 1;
+        return is_text.then(|| ("the web", format!("{text} {}", page.join(" "))));
+    }
     // "Open youtube and search for jazz" is one search, and not one of the web.
     if let ["open", "youtube", "and", rest @ ..] | ["go", "to", "youtube", "and", rest @ ..] = &plain[..] {
         let verb = FINDS
@@ -770,17 +1962,29 @@ fn searched(request: &str, here: &Here) -> Option<(&'static str, String)> {
 /// The parts of a request that may be a list. A new sentence starts one too,
 /// and so does a reason: "it's dark, so turn the brightness up".
 fn parts(request: &str) -> Vec<String> {
+    const EVERY: &[&str] = &["everything", "all", "every", "everyone", "everybody", "anything", "nothing"];
     const IS: &[&str] = &["is", "are", "was", "its", "im", "am", "thats", "whats", "looks", "feels", "seems", "not", "too"];
+    // Things of the windows that are never one thing side by side.
+    const LOOKS: &[&str] = &["gaps", "borders", "animations", "shadows", "blur", "rounding", "transparency", "corners"];
+    let is_no = |word: &str| ["no", "without"].contains(&phrase::plain(word).as_str());
+    let end_part = |words: &mut Vec<String>| {
+        if let Some(last) = words.last_mut().filter(|last| !last.ends_with(',') && !["and", "then", "&", "n"].contains(&last.as_str())) {
+            last.push(',');
+        }
+    };
     // This is one look, and no black screen with the theme White.
     if request.to_lowercase().contains("black and white") {
         return vec![request.into()];
     }
+    let request = joined_by_and(request);
     let mut words: Vec<String> = Vec::new();
     for word in request.split(' ') {
         let small = word.to_lowercase();
-        let reason = ["because", "cause", "cuz"].contains(&small.as_str());
+        let reason = ["because", "cause", "cuz", "bc", "cos", "coz", "since"].contains(&small.as_str());
         // "It is so loud" goes on.
-        let is_how = small == "so" && words.last().is_some_and(|word| IS.contains(&phrase::plain(word).as_str()));
+        // "Mute everything but Spotify" is no order to open it.
+        let is_but = small == "but" && words.iter().any(|word| EVERY.contains(&phrase::plain(close_edge(word)).as_str()));
+        let is_how = is_but || small == "so" && words.last().is_some_and(|word| IS.contains(&phrase::plain(word).as_str()));
         if reason || !is_how && ["so", "but"].contains(&small.as_str()) {
             if let Some(last) = words.last_mut() {
                 last.push(',');
@@ -789,10 +1993,125 @@ fn parts(request: &str) -> Vec<String> {
                 continue;
             }
         }
+        let before = words.last().map(|word| phrase::plain(close_edge(word)));
+        match before.as_deref() {
+            // "No gaps no borders", and "no gaps, borders or rounding".
+            Some(_) if is_no(&words[0]) && ["no", "without"].contains(&small.as_str()) => end_part(&mut words),
+            Some("no") => {}
+            Some(_) if is_no(&words[0]) && ["or", "nor"].contains(&small.as_str()) => {
+                end_part(&mut words);
+                if !request.to_lowercase().split(' ').skip_while(|word| *word != small).nth(1).is_some_and(is_no) {
+                    words.push("no".into());
+                }
+                continue;
+            }
+            // "Gaps borders and rounded corners off".
+            Some(before) if LOOKS.contains(&before) && LOOKS.contains(&phrase::plain(close_edge(word)).as_str()) => end_part(&mut words),
+            _ => {}
+        }
         let bare = word.trim_end_matches(['.', '!', '?']);
         words.push(if bare.len() < word.len() && !bare.is_empty() { format!("{bare},") } else { word.into() });
     }
-    request::parts(&words.join(" "))
+    // "Gaps, borders and round corners should all go".
+    for go in [
+        &["should", "all", "go"][..],
+        &["should", "go"],
+        &["should", "all", "be", "gone"],
+        &["should", "be", "gone"],
+        &["should", "all", "be", "off"],
+    ] {
+        let end: Vec<String> = words.iter().rev().take(go.len()).rev().map(|word| phrase::plain(close_edge(word))).collect();
+        if words.len() > go.len() && end == go {
+            words.truncate(words.len() - go.len());
+            words.push("off".into());
+            break;
+        }
+    }
+    // "Gaps, borders, rounding all off".
+    if let [.., all, end] = &words[..] {
+        if all == "all" && ["on", "off"].contains(&end.as_str()) {
+            words.remove(words.len() - 2);
+        }
+    }
+    let mut all = request::parts(&words.join(" "));
+    // "No sound" alone says that the sound is broken. Beside "no popups" it is a wish.
+    let small: Vec<String> = all.iter().map(|part| part.to_lowercase()).collect();
+    if all.len() > 1 && small.iter().all(|part| part.starts_with("no ")) {
+        for (part, _) in all
+            .iter_mut()
+            .zip(&small)
+            .filter(|(_, small)| ["no sound", "no audio", "no sounds"].contains(&small.as_str()))
+        {
+            *part = "mute the sound".into();
+        }
+    }
+    all
+}
+
+/// "I don't want gaps or borders" with the first words for each of them. Without
+/// them the second would be something to have. `None` if that is not so.
+fn for_each(request: &str) -> Option<String> {
+    let small = request.split(' ').map(|word| phrase::plain(close_edge(word))).collect::<Vec<_>>().join(" ");
+    let starts = ["neither", "no"].iter().chain(NO_WISHES).filter(|no| small.starts_with(&format!("{no} ")));
+    let no = starts.max_by_key(|no| no.len())?;
+    let words: Vec<&str> = request.split(' ').skip(no.split(' ').count()).collect();
+    let is_or = |word: &str| ["or", "nor"].contains(&word) || !["no", "without"].contains(no) && word == "and";
+    let things: Vec<String> = words
+        .split(|word| is_or(word))
+        .flat_map(|some| some.join(" ").split(", ").map(String::from).collect::<Vec<_>>())
+        .collect();
+    let is_order = |word: &str| {
+        [ORDERS, MORE, WHEN, &["no", "not", "dont", "want", "it", "them"]]
+            .iter()
+            .any(|list| list.contains(&phrase::plain(word).as_str()))
+    };
+    // "No gaps, rounded corners" asks for the corners.
+    let wants_round = |thing: &String| !words.iter().any(|word| is_or(word)) && ["round ", "rounded "].iter().any(|start| thing.to_lowercase().starts_with(start));
+    let fits = things.len() > 1
+        && !things.iter().skip(1).any(wants_round)
+        && things
+            .iter()
+            .all(|thing| !thing.is_empty() && thing.split(' ').count() < 4 && !thing.split(' ').any(is_order));
+    let no = if *no == "neither" { &"no" } else { no };
+    fits.then(|| things.iter().map(|thing| format!("{no} {}", close_edge(thing))).collect::<Vec<_>>().join(", "))
+}
+
+/// "As well as" and the like as "and", and "both" left out.
+fn joined_by_and(request: &str) -> String {
+    const ANDS: &[&[&str]] = &[
+        &["as", "well", "as"],
+        &["along", "with"],
+        &["together", "with"],
+        &["in", "addition", "to"],
+        &["followed", "by"],
+        &["and", "after", "that"],
+        &["after", "that"],
+        &["and", "then"],
+        &["and", "also"],
+        &["+"],
+    ];
+    let words: Vec<&str> = request.split(' ').collect();
+    let small: Vec<String> = words.iter().map(|word| close_edge(word).to_lowercase()).collect();
+    let small: Vec<&str> = small.iter().map(String::as_str).collect();
+    let is_list = small.contains(&"and");
+    let mut out: Vec<&str> = Vec::new();
+    let mut at = 0;
+    while at < words.len() {
+        let long = ANDS.iter().filter(|and| at > 0 && small[at..].starts_with(and)).map(|and| and.len()).max();
+        match long {
+            Some(long) => {
+                out.push("and");
+                at += long;
+            }
+            None => {
+                if !(is_list && small[at] == "both") {
+                    out.push(words[at]);
+                }
+                at += 1;
+            }
+        }
+    }
+    out.join(" ")
 }
 
 /// What the cards make of a request for one thing.
@@ -800,9 +2119,28 @@ fn one(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     held(phrases, request, here, Kind::May)
 }
 
+thread_local! {
+    /// What `held` found for the request at hand. A list is taken apart in many
+    /// ways, and most of its parts turn up in several of them.
+    static SEEN: RefCell<Option<HashMap<(String, bool), Read>>> = const { RefCell::new(None) };
+}
+
 /// The same with only the `say` phrases, or with both kinds for `May`.
 fn held(phrases: &[Phrase], request: &str, here: &Here, kind: Kind) -> Read {
+    let key = (request.to_string(), kind == Kind::May);
+    if let Some(read) = SEEN.with_borrow(|seen| seen.as_ref()?.get(&key).cloned()) {
+        return read;
+    }
+    let read = held_anew(phrases, request, here, kind);
+    SEEN.with_borrow_mut(|seen| seen.as_mut().map(|seen| seen.insert(key, read.clone())));
+    read
+}
+
+fn held_anew(phrases: &[Phrase], request: &str, here: &Here, kind: Kind) -> Read {
     let words = words_of(request);
+    if let Some(request) = toggled(&words, here) {
+        return held(phrases, request, here, kind);
+    }
     // "Dark mode?" may ask how it is. "Can you go dark?" does not.
     let asks = request.trim_end_matches(['"', '\'', ')', '!']).ends_with('?');
     let asks = asks && !words.windows(2).any(|pair| pair[1].eq_ignore_ascii_case("you"));
@@ -823,6 +2161,7 @@ fn held(phrases: &[Phrase], request: &str, here: &Here, kind: Kind) -> Read {
                             out.get_or_insert(why);
                         }
                         Fits::Yes(fit) if is_a_plain_word(phrase, &fit, way.words, here) => {}
+                        Fits::Yes(_) if is_of_an_app(phrase.card) && is_a_thing(way.words) => {}
                         Fits::Yes(fit) => add(&mut found, Found::new(phrase, fit, way.words.len(), asks)),
                     }
                 }
@@ -892,6 +2231,10 @@ fn without_courtesy(words: &[&str], behind: &[&str]) -> (usize, usize) {
     loop {
         let left = &plain[start..end];
         let front = count(BEFORE, &|said| left.starts_with(said), left.len());
+        let front = front.max(Some(courtesy::front(left)).filter(|front| *front < left.len()).unwrap_or(0));
+        let front = front.max(usize::from(
+            matches!(left, [word, next, ..] if ALONE.contains(word) && *word != "no" && ORDERS.contains(next)),
+        ));
         let back = count(behind, &|said| left.ends_with(said), left.len());
         if front > 0 {
             start += front;
@@ -901,6 +2244,14 @@ fn without_courtesy(words: &[&str], behind: &[&str]) -> (usize, usize) {
             return (start, end);
         }
     }
+}
+
+/// True for a part such as "sorry to bother you" or "hi there".
+fn is_all_courtesy(part: &str) -> bool {
+    let words: Vec<&str> = part.split(' ').collect();
+    let (start, end) = without_courtesy(&words, BEHIND);
+    let left: Vec<String> = words[start..end].iter().map(|word| phrase::plain(word)).collect();
+    BEFORE.iter().chain(BEHIND).chain(ALONE).any(|said| left.iter().eq(said.split(' ')))
 }
 
 /// A card that fits.
@@ -971,7 +2322,10 @@ fn settle(mut found: Vec<Found>, here: &Here) -> Read {
         }
     }
     match (readings.len(), why_not) {
-        (1, None) => Read::One(readings.remove(0)),
+        (1, None) => {
+            let only = readings.remove(0);
+            Read::One(opened_there(&only, here).unwrap_or(only))
+        }
         // The other one that fits cannot run here.
         (1, Some(_)) => {
             let mut only = readings.remove(0);
@@ -1003,14 +2357,48 @@ fn there_or_new(readings: &[Reading], here: &Here) -> Option<Reading> {
     Some(if has_none { new.clone() } else { there.clone() })
 }
 
+/// "Toggle full screen" is a request to leave it for a window that has it.
+fn toggled(words: &[&str], here: &Here) -> Option<&'static str> {
+    let text = words.join(" ").to_lowercase().replace('-', " ").replace("fullscreen", "full screen");
+    if !matches!(text.trim_end_matches(" mode"), "toggle full screen" | "toggle the full screen") {
+        return None;
+    }
+    let leaves = Deed::of("window.unfull", &[], None).and_then(|deed| deed::plan(&deed, here.sys, here.paths));
+    Some(if leaves.is_ok_and(|plan| plan.already.is_none()) {
+        "leave full screen"
+    } else {
+        "full screen"
+    })
+}
+
+/// "Put Spotify on workspace 5" opens it there when it has no window to move, and
+/// "bring Spotify here" opens it.
+fn opened_there(reading: &Reading, here: &Here) -> Option<Reading> {
+    let card = reading.card.filter(|card| ["app.to_ws", "app.here"].contains(&card.id))?;
+    let with: Vec<String> = reading.values.iter().map(|value| value.id.clone()).collect();
+    let deed = Deed::of(card.id, &with, None).ok()?;
+    let is_closed = deed::plan(&deed, here.sys, here.paths).is_ok_and(|plan| plan.already.is_some_and(|why| why.ends_with(" is not open.")));
+    let (app, number) = reading.values.split_first().filter(|_| is_closed)?;
+    let act = |id: &str, values: &[cards::Value]| cards::act(cards::find(id)?, values.to_vec(), reading.evidence, here).ok();
+    let open = act("open.app", std::slice::from_ref(app))?;
+    if number.is_empty() {
+        return Some(open);
+    }
+    let part = |reading: Reading| Part {
+        reading,
+        kind: Kind::Say,
+        said: Vec::new(),
+    };
+    joined(vec![part(act("ws.go", number)?), part(open)])
+}
+
 /// A list is one plan when every part of it fits a card, or only says why.
 fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
     if parts.len() < 2 {
         return Read::No;
     }
     // "Thank you. Please stop the music."
-    let is_courtesy = |part: &&String| !BEFORE.iter().chain(BEHIND).any(|said| part.split(' ').map(phrase::plain).eq(said.split(' ')));
-    let without: Vec<String> = parts.iter().filter(is_courtesy).cloned().collect();
+    let without: Vec<String> = parts.iter().filter(|part| !is_all_courtesy(part)).cloned().collect();
     if without.len() < parts.len() {
         return match &without[..] {
             [] => Read::No,
@@ -1024,17 +2412,62 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
     if let Some(reading) = listed(phrases, parts, here) {
         return Read::One(reading);
     }
+    if let Some(reading) = framed(phrases, parts, here).and_then(|parts| listed(phrases, &parts, here)) {
+        return Read::One(reading);
+    }
+    if let Some(reading) = put_there(phrases, parts, here) {
+        return Read::One(reading);
+    }
+    // A part in other words, as the ones that fit: "I don't want the gaps".
+    let fitting: Vec<String> = parts.iter().map(|part| fitting(phrases, part, here)).collect();
+    // "Night light and dark mode please" wants both on.
+    let is_bare = |part: &String| {
+        part.split(' ').count() < 4
+            && !part.split(' ').any(|word| {
+                [ORDERS, MORE, &["no", "on", "off", "up", "down"]]
+                    .iter()
+                    .any(|list| list.contains(&phrase::plain(word).as_str()))
+            })
+    };
+    let fitting: Vec<String> = if parts.iter().all(is_bare) {
+        let on = |part: &String| Some(format!("turn on {part}")).filter(|full| one(phrases, part, here) == Read::No && held(phrases, full, here, Kind::Say) != Read::No);
+        fitting.iter().map(|part| on(part).unwrap_or_else(|| part.clone())).collect()
+    } else {
+        fitting
+    };
+    if fitting != parts {
+        if let Some(reading) = listed(phrases, &fitting, here) {
+            return Read::One(reading);
+        }
+    }
+    let parts = &fitting[..];
     // "I want to write something down, open Obsidian" says what for.
-    let aims = |part: &str| says_what_for(part) && cover::names_nothing(part) && one(phrases, part, here) == Read::No;
+    // "I need to see the real colors" names one and wants none changed.
+    let looks = |part: &str| {
+        part.split(' ')
+            .skip(2)
+            .take(2)
+            .any(|word| ["see", "hear", "read", "watch", "sleep", "focus", "concentrate", "think"].contains(&phrase::plain(word).as_str()))
+    };
+    let aims = |part: &str| says_what_for(part) && !is_remark(part) && (cover::names_nothing(part) || looks(part)) && one(phrases, part, here) == Read::No;
     let aimed: Vec<&String> = parts.iter().filter(|part| aims(part)).collect();
-    let (remarks, orders): (Vec<&String>, Vec<&String>) = parts.iter().partition(|part| is_remark(part) || aimed.contains(part));
+    let (remarks, orders): (Vec<&String>, Vec<&String>) = parts.iter().partition(|part| is_remark(part) || aimed.contains(part) || is_aside(part));
     if remarks.is_empty() || orders.is_empty() {
         return Read::No;
     }
     if let ([remark], [order]) = (&remarks[..], &orders[..]) {
-        if let Some(reading) = repeated(phrases, remark, order, here) {
+        // In "Firefox and Spotify are slow" both are slow, and none is asked for.
+        let is_name = held(phrases, order, here, Kind::Say) == Read::No && !order.contains(' ');
+        if is_name && remark.split(' ').next().is_some_and(|word| apps::is_known(&phrase::plain(word))) {
+            return Read::No;
+        }
+    }
+    if let [order] = &orders[..] {
+        if let Some(reading) = remarks.iter().find_map(|remark| repeated(phrases, remark, order, here)) {
             return Read::One(reading);
         }
+    }
+    if let ([remark], [order]) = (&remarks[..], &orders[..]) {
         // "Spotify is annoying, close it" is about its window, and not this one.
         let app = remark.split(' ').find(|word| apps::is_known(&phrase::plain(word)));
         if let Some(full) = app.and_then(|app| with_thing(order, app)) {
@@ -1056,7 +2489,16 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
             });
         }
     }
+    // "It keeps staying on top, stop that" is about no music.
+    if let Some(reading) = about_a_window(&parts.join(" "), here) {
+        return Read::One(reading);
+    }
     let orders: Vec<String> = orders.into_iter().cloned().collect();
+    if let [order] = &orders[..] {
+        if let Read::Out(why) = one(phrases, order, here) {
+            return Read::Out(why);
+        }
+    }
     let read = match &orders[..] {
         [order] => one(phrases, order, here),
         orders => listed(phrases, orders, here).map_or(Read::No, Read::One),
@@ -1065,6 +2507,8 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
     // what is said before tells what it is about.
     let says_it = |order: &String| !points(order) && one(phrases, order, here) != Read::No;
     let fits = |remark: &&String, card: Option<&cards::Card>| match card {
+        // "This song" is what one hears, so it is about the sound as well.
+        Some(card) if ["sound.", "media."].iter().any(|of| card.id.starts_with(of)) => !cover::names_another(&without_songs(remark), card),
         Some(card) => !cover::names_another(remark, card),
         None => cover::names_nothing(remark),
     };
@@ -1075,15 +2519,50 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
         }),
         _ => Read::No,
     };
-    // Only an app or a page is opened for something.
+    // Only an app or a page is opened for something. Behind a clear order it is why:
+    // "turn the volume up, I want to hear the lyrics".
     let opens = |read: &Read| matches!(read, Read::One(reading) if reading.card.is_some_and(is_an_opening));
-    if !aimed.is_empty() && !opens(&read) {
+    let is_whole = |order: &String, kind: Kind| matches!(held(phrases, order, here, kind), Read::One(reading) if reading.evidence == Evidence::Whole);
+    let is_clear = |order: &String| is_whole(order, Kind::Say) || !points(order) && held(phrases, order, here, Kind::May) != Read::No;
+    let is_why = orders.iter().all(is_clear) && matches!(&aimed[..], [why] if parts.last() == Some(*why) && !why.contains(|c: char| c.is_ascii_digit()));
+    if !aimed.is_empty() && !opens(&read) && !is_why {
         return Read::No;
     }
     match (&remarks[..], &orders[..]) {
-        ([remark], [order]) if read == Read::No => pointed(phrases, remark, order, here).map_or(Read::No, Read::One),
+        // The last remark that names a thing is the one the order is about.
+        (_, [order]) if read == Read::No => remarks.iter().rev().find_map(|remark| pointed(phrases, remark, order, here)).map_or(Read::No, Read::One),
         _ => read,
     }
+}
+
+/// The words of a part that a card knows, for one that no card fits as it is.
+fn fitting(phrases: &[Phrase], part: &str, here: &Here) -> String {
+    if is_remark(part) || one(phrases, part, here) != Read::No {
+        return part.into();
+    }
+    // "I need a browser" can be what the order behind it is for.
+    let is_order = |text: &String| held(phrases, text, here, Kind::Say) != Read::No;
+    let found = reworded(phrases, part, here, &mut None).map(|(_, text)| text);
+    found.filter(is_order).unwrap_or_else(|| part.into())
+}
+
+/// "Open Signal, then put it on workspace 4" goes there first, see `placed`.
+fn put_there(phrases: &[Phrase], parts: &[String], here: &Here) -> Option<Reading> {
+    let [open, put] = parts else { return None };
+    let put: Vec<String> = put.split(' ').map(phrase::plain).collect();
+    let put: Vec<&str> = put.iter().map(String::as_str).collect();
+    let ["put" | "move" | "send" | "place" | "throw" | "stick", "it", "on" | "to" | "in" | "onto", place @ ..] = &put[..] else {
+        return None;
+    };
+    // One that runs already has a window to move.
+    let name = open.split_once(' ').filter(|(verb, _)| ["open", "start", "launch"].contains(&verb.to_lowercase().as_str()));
+    let moved = name.map(|(_, name)| one(phrases, &format!("move {name} to {}", place.join(" ")), here));
+    match moved {
+        Some(Read::One(reading)) if reading.card.is_some_and(|card| card.id == "app.to_ws") => return Some(reading),
+        _ => {}
+    }
+    let words: Vec<&str> = open.split(' ').chain(["on"]).chain(place.iter().copied()).collect();
+    placed(phrases, &words, here)
 }
 
 /// True for an order that does not say what it is about. "Next one" is a song, a
@@ -1187,13 +2666,21 @@ fn repeated(phrases: &[Phrase], remark: &str, order: &str, here: &Here) -> Optio
         // "The screen keeps going dark, stop that" is to keep it on.
         ("stop", ["it" | "that" | "this"]) => None,
         ("turn" | "switch", ["it" | "that" | "this", "off"]) => Some(Way::Off),
+        // "It's too loud, could you lower it".
+        ("lower" | "reduce" | "decrease" | "dim", ["it" | "that" | "this", ..]) => Some(Way::Down),
+        ("raise" | "increase" | "boost", ["it" | "that" | "this", ..]) => Some(Way::Up),
+        ("turn" | "bring" | "put", ["it" | "that" | "this", "down", ..] | ["down"]) => Some(Way::Down),
+        ("turn" | "bring" | "put", ["it" | "that" | "this", "up", ..] | ["up"]) => Some(Way::Up),
         // "Firefox is frozen, kill it".
         ("close" | "quit" | "kill", ["it" | "that"]) => Some(Way::Close),
         // "Where did the bar go, bring it back".
         ("bring" | "put" | "get", ["it" | "them", "back"]) | ("show", ["it" | "them"]) => Some(Way::On),
         _ => return None,
     };
-    let Read::One(reading) = one(phrases, remark, here) else { return None };
+    let reading = match one(phrases, remark, here) {
+        Read::One(reading) => reading,
+        _ => reworded(phrases, remark, here, &mut None)?.0,
+    };
     let fits = reading
         .card
         .is_some_and(|card| way.is_none_or(|way| card.way == way || way == Way::On && card.way == Way::Show));
@@ -1224,6 +2711,14 @@ fn says_what_for(part: &str) -> bool {
         "about to ",
         "time to ",
         "lets ",
+        "want to ",
+        "wanna ",
+        "need to ",
+        "gotta ",
+        "have to ",
+        "got to ",
+        "trying to ",
+        "im trying to ",
     ];
     let line = part.split(' ').map(phrase::plain).collect::<Vec<_>>().join(" ");
     STARTS.iter().any(|start| line.starts_with(start))
@@ -1240,13 +2735,28 @@ fn is_reason(part: &Part) -> bool {
     part.kind == Kind::May && part.reading.values.is_empty() && (is_remark(&line) || wants_peace())
 }
 
+/// The words of a remark, with "battery's" as "battery is".
+fn with_its_is(part: &str) -> Vec<String> {
+    const OWN: &[&str] = &[
+        "it", "that", "there", "let", "what", "where", "who", "he", "she", "someone", "somebody", "everyone", "mom", "mum", "dad",
+    ];
+    let words = part.split(' ').filter(|word| !word.is_empty());
+    let long = words.flat_map(|word| match word.strip_suffix("'s").or_else(|| word.strip_suffix("\u{2019}s")) {
+        Some(whose) if !OWN.contains(&whose.to_lowercase().as_str()) => vec![phrase::plain(whose), "is".into()],
+        _ => vec![phrase::plain(word)],
+    });
+    long.collect()
+}
+
+/// A wish, a time or a condition has one of these.
+const MORE_THAN_A_REMARK: &[&str] = &[
+    "want", "wanna", "need", "wish", "should", "must", "like", "when", "whenever", "if", "until", "till", "unless", "except", "only", "instead", "before", "after", "while",
+    "every", "always", "never", "again", "please", "later", "tomorrow", "tonight", "once",
+];
+
 /// True for a part that says how things are and asks for nothing: "I have a
 /// mouse", "it's too dark". A wish, a time or a condition is more than that.
 fn is_remark(part: &str) -> bool {
-    const WISHES: &[&str] = &[
-        "want", "wanna", "need", "wish", "should", "must", "like", "when", "whenever", "if", "until", "till", "unless", "except", "only", "instead", "before", "after", "while",
-        "every", "always", "never", "again", "please", "later", "tomorrow", "tonight", "once",
-    ];
     const STARTS: &[&str] = &[
         "its",
         "it is",
@@ -1263,6 +2773,8 @@ fn is_remark(part: &str) -> bool {
         "i am",
         "ive",
         "i have",
+        "i forgot",
+        "i lost",
         "i cant",
         "i cannot",
         "cant",
@@ -1286,6 +2798,13 @@ fn is_remark(part: &str) -> bool {
         "theyre",
         "they are",
         "going to bed",
+        "going to sleep",
+        "about to sleep",
+        "gotta go",
+        "got to go",
+        "have to go",
+        "need to go",
+        "done for",
         "time for",
         "time to sleep",
         "its time",
@@ -1323,20 +2842,111 @@ fn is_remark(part: &str) -> bool {
         "because",
         "cause",
         "cuz",
+        "bc",
+        "cos",
+        "coz",
+        "since",
+        "hes",
+        "shes",
+        "nothing",
+        "no one",
+        "nobody",
     ];
     const SAYS: &[&str] = &[
-        "can", "keep", "sucks", "stinks", "starts", "started", "ends", "ended", "is", "are", "isnt", "arent", "was", "looks", "look", "seems", "feels", "keeps", "wont", "doesnt",
-        "dont", "stopped", "sounds", "hurt", "hurts", "has", "broke", "died", "froze", "crashed", "rang", "rings", "came", "comes", "called", "calls", "left", "woke", "wants",
+        "made",
+        "changed",
+        "pressed",
+        "hit",
+        "moved",
+        "did",
+        "messed",
+        "clicked",
+        "pulled",
+        "made",
+        "muted",
+        "can",
+        "keep",
+        "sucks",
+        "stinks",
+        "starts",
+        "started",
+        "ends",
+        "ended",
+        "is",
+        "are",
+        "isnt",
+        "arent",
+        "was",
+        "looks",
+        "look",
+        "seems",
+        "feels",
+        "keeps",
+        "wont",
+        "doesnt",
+        "dont",
+        "stopped",
+        "sounds",
+        "hurt",
+        "hurts",
+        "has",
+        "broke",
+        "died",
+        "froze",
+        "crashed",
+        "rang",
+        "rings",
+        "came",
+        "comes",
+        "called",
+        "calls",
+        "left",
+        "woke",
+        "wants",
         "needs",
+        "went",
+        "goes",
+        "got",
+        "gets",
+        "turned",
+        "disappeared",
+        "vanished",
+        "jumped",
+        "fell",
     ];
     const ASKS: &[&str] = &["what", "whats", "which", "who", "whose", "where", "when", "why", "how", "is", "are", "if"];
-    let words: Vec<String> = part.split(' ').map(phrase::plain).filter(|word| !word.is_empty()).collect();
+    let words = with_its_is(part);
+    // "I changed my mind" takes the order back.
+    if words.iter().any(|word| word == "changed") && words.iter().any(|word| word == "mind") {
+        return false;
+    }
     // "I need a break" wants nothing that is here.
     if words.join(" ").starts_with("i need ") && words.len() < 6 && cover::names_nothing(part) && !has_an_order(&words) {
         return ["a", "an", "some", "to", "more"].contains(&words[2].as_str());
     }
-    if part.contains(|c: char| c.is_ascii_digit()) || words.iter().any(|word| WISHES.contains(&word.as_str())) || has_an_order(&words) {
+    // "I like this song" is no wish, and neither is "I don't need it".
+    match words.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["i", "like" | "love", ..] | ["love" | "loving", "this", ..] if words.len() < 8 && !has_an_order(&words) && !words.iter().any(|word| WHEN.contains(&word.as_str())) => {
+            return true
+        }
+        // "So I can sleep" is what the order is for.
+        ["i" | "we" | "he" | "she" | "they" | "people" | "everyone", "can", next, ..]
+            if !["barely", "hardly"].contains(&next) && !has_an_order(&words) && !words.iter().any(|word| WHEN.contains(&word.as_str())) =>
+        {
+            return true
+        }
+        ["i", "dont", "need", "it" | "that" | "this", ..] if words.len() < 9 && !has_an_order(&words) && !words.iter().any(|word| WHEN.contains(&word.as_str())) => return true,
+        _ => {}
+    }
+    if part.contains(|c: char| c.is_ascii_digit()) || words.iter().any(|word| MORE_THAN_A_REMARK.contains(&word.as_str())) || has_an_order(&words) {
         return false;
+    }
+    // "Change the layout so this is below" says how it should be.
+    if matches!(words.last().map_or("", String::as_str), "below" | "above" | "underneath" | "beside" | "stacked") {
+        return false;
+    }
+    if is_about_somebody(&words) && cover::names_nothing(part) {
+        return true;
     }
     let text = format!("{} ", words.join(" "));
     let starts = STARTS.iter().any(|start| text.starts_with(&format!("{start} ")));
@@ -1348,7 +2958,273 @@ fn is_remark(part: &str) -> bool {
     let tells = is && !ASKS.contains(&first) && !ORDERS.contains(&first);
     let says = ["the", "my", "this", "that", "these", "everything"].contains(&first)
         || (!cover::names_nothing(first) || apps::is_known(first)) && !ORDERS.contains(&first) && !MORE.contains(&first);
-    starts || tells || says && words.iter().skip(1).take(4).any(|word| SAYS.contains(&word.as_str()))
+    // "The left" in "close the one on the left" is a side.
+    let told = |(at, word): (usize, &String)| SAYS.contains(&word.as_str()) && !(word == "left" && ["the", "to", "my", "far"].contains(&words[at - 1].as_str()));
+    starts || tells || says && words.iter().enumerate().skip(1).take(4).any(told)
+}
+
+/// True for "my mom's calling", "I forgot my glasses" and "so I can read it": what
+/// somebody does or did, and nothing of the desktop is named in it.
+fn is_about_somebody(words: &[String]) -> bool {
+    const WHO: &[&str] = &[
+        "i",
+        "im",
+        "ive",
+        "ill",
+        "id",
+        "we",
+        "were",
+        "weve",
+        "he",
+        "hes",
+        "she",
+        "shes",
+        "they",
+        "theyre",
+        "theyve",
+        "you",
+        "youre",
+        "everyone",
+        "everybody",
+        "everyones",
+        "nobody",
+        "somebody",
+        "someone",
+        "it",
+        "its",
+        "love",
+        "loving",
+        "hate",
+        "going",
+        "gotta",
+        "finished",
+        "leaving",
+        "heading",
+    ];
+    // In "close the curtains" the last two say nothing about anybody.
+    const WHOSE: &[&str] = &["my", "our", "his", "her", "their", "the", "there", "theres"];
+    const DOES: &[&str] = &[
+        "is", "are", "was", "has", "have", "can", "cant", "wont", "hurt", "hurts", "wants", "sleeps", "came", "said", "called", "left",
+    ];
+    // "I said the other one" and "I mean it" are about the order.
+    const NONE: &[&str] = &[
+        "said", "say", "mean", "meant", "told", "asked", "ask", "think", "prefer", "rather", "not", "dont", "wanted", "tried",
+    ];
+    let words: Vec<&str> = words
+        .iter()
+        .map(String::as_str)
+        .skip_while(|word| ["so", "that", "because", "as", "since", "and", "but"].contains(word))
+        .collect();
+    let Some((first, rest)) = words.split_first() else { return false };
+    let does = || {
+        rest.iter()
+            .skip(1)
+            .take(4)
+            .any(|word| DOES.contains(word) || word.len() > 5 && (word.ends_with("ing") || word.ends_with("ed")))
+            && !words.ends_with(&["the", "left"])
+    };
+    // "It needs to come back in an hour" says how long.
+    const TIMES: &[&str] = &["hour", "hours", "minute", "minutes", "min", "mins", "second", "seconds", "needs"];
+    if words.iter().any(|word| TIMES.contains(word)) {
+        return false;
+    }
+    !rest.is_empty() && (WHO.contains(first) || WHOSE.contains(first) && does()) && !words.iter().take(3).any(|word| NONE.contains(word))
+}
+
+/// The parts of a request without a mark between them: "volume up brightness
+/// down", "no gaps no borders". Every one has to be a clear order. `None` if they
+/// are not, or if there is only one.
+fn unmarked(phrases: &[Phrase], request: &str, here: &Here) -> Option<Vec<String>> {
+    const LONGEST: usize = 12;
+    let long = written_out(request);
+    let parts = parts(long.as_deref().unwrap_or(request));
+    let mut out: Vec<String> = Vec::new();
+    for part in &parts {
+        let words: Vec<&str> = part.split(' ').collect();
+        let (start, end) = without_courtesy(&words, BEHIND);
+        let words = &words[start..end];
+        if words.len() > LONGEST || words.iter().any(|word| WHEN.contains(&word.to_lowercase().as_str()) || ["need", "want"].contains(word)) {
+            return None;
+        }
+        let verb = out.last().and_then(|before| verb_before(before)).map(String::from);
+        out.extend(split(phrases, words, verb, parts.len() > 1, here)?);
+    }
+    (out.len() > parts.len()).then_some(out)
+}
+
+/// The words in front that a list shares: "turn off" of "turn off the wifi".
+fn verb_before(order: &str) -> Option<&str> {
+    const TWO: &[&str] = &["turn off", "turn on", "switch off", "switch on", "get rid of", "turn up", "turn down"];
+    let small = order.to_lowercase();
+    let two = TWO.iter().find(|two| small.starts_with(&format!("{two} "))).map(|two| &order[..two.len()]);
+    two.or_else(|| {
+        order.split_once(' ').map(|(verb, _)| verb).filter(|verb| {
+            [ORDERS, &["no", "quit", "launch", "exit", "silence", "run"]]
+                .iter()
+                .any(|list| list.contains(&verb.to_lowercase().as_str()))
+        })
+    })
+}
+
+/// These words as orders one behind the other, each as long as it can be. One
+/// without a verb takes the one from before. As "turn off notification sounds" is
+/// one thing, two things need an "and" somewhere, or a "the", or to be three.
+fn split(phrases: &[Phrase], words: &[&str], verb: Option<String>, is_list: bool, here: &Here) -> Option<Vec<String>> {
+    // `ends` has the words from which there was no way on, by how many were left.
+    type Ends = HashSet<(usize, Option<String>)>;
+    fn on(words: &[&str], verb: Option<String>, fits: &mut dyn FnMut(&str, bool) -> bool, bare: usize, ends: &mut Ends) -> Option<(Vec<String>, usize)> {
+        if words.is_empty() {
+            return Some((Vec::new(), bare));
+        }
+        if ends.contains(&(words.len(), verb.clone())) {
+            return None;
+        }
+        for end in (1..=words.len()).rev() {
+            let text = words[..end].join(" ");
+            let has_the = ["the", "my"].contains(&words[0].to_lowercase().as_str());
+            let full = verb.as_ref().filter(|_| end <= 3).map(|verb| format!("{verb} {text}"));
+            let ways = [(Some(text), 0, false), (full, usize::from(!has_the), true)];
+            for (way, more, is_full) in ways.into_iter().filter_map(|(way, more, is_full)| Some((way?, more, is_full))) {
+                if !fits(&way, is_full) {
+                    continue;
+                }
+                let next = verb_before(&way).map(String::from).or_else(|| verb.clone());
+                if let Some((rest, bare)) = on(&words[end..], next, fits, bare + more, ends) {
+                    return Some(([vec![way], rest].concat(), bare));
+                }
+            }
+        }
+        ends.insert((words.len(), verb));
+        None
+    }
+    // "Firefox settings" is one thing, and no Firefox and its settings.
+    const PARTS: &[&str] = &["settings", "window", "windows", "app", "page", "folder", "playlist", "tab", "tabs", "menu"];
+    let mut known: HashMap<(String, bool), bool> = HashMap::new();
+    let mut fits = |text: &str, is_full: bool| {
+        let last = phrase::plain(text.split(' ').next_back().unwrap_or(text));
+        let is_one = |reading: &Reading| match reading.card {
+            Some(card) if ["open.app", "open.site", "close.app"].contains(&card.id) => {
+                !is_full || apps::is_known(&last) || !PARTS.contains(&last.as_str()) && !here.apps.named(&[&last]).is_empty()
+            }
+            Some(card) => !has_text(card) && !["open.folder", "focus.app"].contains(&card.id),
+            None => false,
+        };
+        let kind = if text.to_lowercase().starts_with("no ") { Kind::May } else { Kind::Say };
+        *known
+            .entry((text.into(), is_full))
+            .or_insert_with(|| matches!(held(phrases, text, here, kind), Read::One(reading) if is_one(&reading)) || is_dark_already(phrases, text, here))
+    };
+    let (found, bare) = on(words, verb, &mut fits, 0, &mut Ends::new())?;
+    (bare == 0 || is_list || found.len() > 2).then_some(found)
+}
+
+fn is_dark_already(phrases: &[Phrase], text: &str, here: &Here) -> bool {
+    matches!(held(phrases, text, here, Kind::Say), Read::Out(why) if why.ends_with("already."))
+}
+
+/// "Set brightness and volume to 50" and "turn the volume and the brightness down"
+/// with the words in front and behind for every part. `None` if they are for one.
+fn framed(phrases: &[Phrase], parts: &[String], here: &Here) -> Option<Vec<String>> {
+    let (first, last) = (parts.first()?, parts.last()?);
+    let (first, last): (Vec<&str>, Vec<&str>) = (first.split(' ').collect(), last.split(' ').collect());
+    let fits = |text: &str| matches!(held(phrases, text, here, Kind::Say), Read::One(reading) if !reading.card.is_some_and(has_text)) || is_dark_already(phrases, text, here);
+    if parts.len() > 4 || fits(&parts[0]) {
+        return None;
+    }
+    let verbs = (0..first.len().min(3)).rev();
+    let ends = || (1..last.len().min(4)).rev();
+    verbs.flat_map(|verb| ends().map(move |end| (verb, end))).find_map(|(verb, end)| {
+        if verb == 0 && ORDERS.contains(&first[0].to_lowercase().as_str()) {
+            return None;
+        }
+        let full = |(at, part): (usize, &String)| {
+            let words: Vec<&str> = part.split(' ').collect();
+            let thing = &words[if at == 0 { verb } else { 0 }..if at + 1 == parts.len() { words.len() - end } else { words.len() }];
+            let text = [&first[..verb], thing, &last[last.len() - end..]].concat().join(" ");
+            (!thing.is_empty() && fits(&text)).then_some(text)
+        };
+        parts.iter().enumerate().map(full).collect::<Option<Vec<String>>>()
+    })
+}
+
+/// A remark without the words for what is playing: "I love this song".
+fn without_songs(part: &str) -> String {
+    const HEARD: &[&str] = &["song", "track", "music", "video", "movie", "podcast", "sound"];
+    part.split(' ')
+        .filter(|word| !HEARD.contains(&phrase::plain(close_edge(word)).as_str()))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// True for a part that only tells something, in whatever words: "my kid hates
+/// this one", "class started", "too slow". It names nothing the desktop has. This
+/// takes more than `is_remark`, so there has to be a mark before it, or an order
+/// that is complete.
+fn is_aside(part: &str) -> bool {
+    const WHO: &[&str] = &["i", "he", "she", "we", "they", "everyone", "everybody", "nobody", "someone", "somebody", "people"];
+    const WHOSE: &[&str] = &["my", "the", "this", "that", "our", "his", "her", "their"];
+    const HAPPENS: &[&str] = &[
+        "woke", "started", "starts", "starting", "arrived", "rang", "ringing", "called", "calling", "left", "ended", "finished", "came", "coming", "cried", "crying", "sleeps",
+        "sleeping", "asleep", "talking", "over", "here", "died", "fell",
+    ];
+    let words: Vec<String> = part.split(' ').map(phrase::plain).filter(|word| !word.is_empty()).collect();
+    // "Turn it up, I mean down" and "I changed my mind" take the order back.
+    let takes_back = words.iter().any(|word| ["mean", "meant", "mind", "wrong"].contains(&word.as_str())) || words.len() > 1 && words[0] == "i" && words[1] == "said";
+    if takes_back {
+        return false;
+    }
+    let is_more = |word: &String| MORE_THAN_A_REMARK.contains(&word.as_str());
+    // "Cooking, play some music", "lock it, getting coffee" and "open the terminal,
+    // got some work to do".
+    const NO_DOING: &[&str] = &[
+        "nothing",
+        "something",
+        "anything",
+        "everything",
+        "evening",
+        "morning",
+        "during",
+        "bring",
+        "string",
+        "spring",
+        "king",
+        "thing",
+        "ring",
+    ];
+    const TIMES: &[&str] = &["hour", "hours", "minute", "minutes", "min", "mins", "second", "seconds"];
+    let first = words.first().map_or("", String::as_str);
+    let is_doing = first.len() > 4 && first.ends_with("ing") && !NO_DOING.contains(&first)
+        || first == "got" && words.get(1).is_some_and(|word| ["a", "an", "some", "my", "work", "to"].contains(&word.as_str()));
+    if words.iter().any(|word| TIMES.contains(&word.as_str())) {
+        return false;
+    }
+    if words.len() < 2 && !is_doing
+        || part.contains(|c: char| c.is_ascii_digit())
+        || words.iter().any(is_more)
+        || has_an_order(&words)
+        || !cover::names_nothing(&without_songs(part))
+    {
+        return false;
+    }
+    if is_doing {
+        return true;
+    }
+    // "My kid hates this one". In "the lights too" nothing happens.
+    let does = |at: usize| words.len() > at + 1 && words[at].len() > 3 && words[at].ends_with(['s', 'd']);
+    // "The left" in "the one on the left" is a side.
+    let is_side = |at: usize| words[at] == "left" && ["the", "to", "my", "far"].contains(&words[at - 1].as_str());
+    let happened = |at: usize| HAPPENS.contains(&words[at].as_str()) && !is_side(at);
+    let happens = (1..words.len().min(4)).any(happened);
+    // "My neighbour complains" ends with it.
+    let complains = ["my", "our", "his", "her"].contains(&first) && words.len() == 3 && words[2].len() > 4 && words[2].ends_with(['s', 'd']);
+    // "It makes me sad". "It to Tom" is the end of an order.
+    let it_does = first == "it" && (words[1].ends_with(['s', 'd']) || ["got", "went", "will", "wont", "doesnt"].contains(&words[1].as_str()));
+    WHO.contains(&first)
+        || it_does
+        || complains
+        || WHOSE.contains(&first) && (happens || does(2) || does(3))
+        || happened(1) && !ORDERS.contains(&first) && !MORE.contains(&first)
+        || ["too", "so", "very"].contains(&first) && words.len() < 4
 }
 
 /// One reading for these parts, if every one of them fits a card.
@@ -1356,6 +3232,15 @@ fn listed(phrases: &[Phrase], parts: &[String], here: &Here) -> Option<Reading> 
     if parts.len() > MOST {
         return None;
     }
+    // "No sound" alone is a complaint. In "no sound, no notifications" it is a wish.
+    let wants_none = parts.len() > 1 && parts.iter().all(|part| part.to_lowercase().starts_with("no "));
+    let off = |part: &String| match part.to_lowercase().as_str() {
+        "no sound" | "no audio" => "mute the sound".into(),
+        "no wifi" | "no wi-fi" | "no internet" => "turn off wifi".into(),
+        _ => part.clone(),
+    };
+    let without: Vec<String> = if wants_none { parts.iter().map(off).collect() } else { parts.to_vec() };
+    let parts = &without[..];
     let shared = end_for_all(phrases, parts, here);
     let parts = shared.as_deref().unwrap_or(parts);
     let mut readings: Vec<Part> = Vec::new();
@@ -1389,7 +3274,15 @@ fn listed(phrases: &[Phrase], parts: &[String], here: &Here) -> Option<Reading> 
     // windows have rules of their own, see `is_another_it`.
     let is_it = |part: &Part| part.said.iter().any(|word| ["it", "them"].contains(&word.to_lowercase().as_str()));
     let said: Vec<String> = readings.iter().map(|part| part.said.join(" ")).collect();
-    if readings.iter().any(|part| is_it(part) && !is_window(part)) && cover::takes_it_for_another(&said.join(", "), &all.actions) {
+    // "Skip this one and turn it up" and "start Spotify and turn it down to 20".
+    let is_loud = |part: &Part| part.reading.card.is_some_and(|card| ["sound.up", "sound.down", "sound.set"].contains(&card.id));
+    let is_heard = |part: &Part| {
+        part.reading
+            .card
+            .is_some_and(|card| card.id.starts_with("media.") || is_an_opening(card) || card.id.starts_with("sound."))
+    };
+    let all_heard = readings.iter().all(|part| is_loud(part) || is_heard(part) && !is_it(part));
+    if !all_heard && readings.iter().any(|part| is_it(part) && !is_window(part)) && cover::takes_it_for_another(&said.join(", "), &all.actions) {
         return None;
     }
     let (reasons, orders): (Vec<Part>, Vec<Part>) = readings.into_iter().partition(is_reason);
@@ -1448,10 +3341,16 @@ fn is_another_it(part: &str, before: &Reading, new: &Reading) -> bool {
 /// keeps its words.
 fn end_for_all(phrases: &[Phrase], parts: &[String], here: &Here) -> Option<Vec<String>> {
     let (last, others) = parts.split_last()?;
+    let words: Vec<&str> = last.split(' ').collect();
+    let last = &words[..without_courtesy(&words, BEHIND).1].join(" ");
     let (thing, end) = last.rsplit_once(' ')?;
     // "Mute the sound and turn bluetooth off" has a verb for each.
     let is_bare = |part: &str| held(phrases, part, here, Kind::Say) == Read::No;
-    let fits = ["on", "off", "up", "down"].contains(&end.to_lowercase().as_str()) && is_bare(thing) && held(phrases, last, here, Kind::Say) != Read::No;
+    // "Round corners" alone asks for them, and "gaps and round corners off" does not.
+    let is_look = |part: &str| {
+        end.eq_ignore_ascii_case("off") && matches!(held(phrases, part, here, Kind::Say), Read::One(reading) if reading.card.is_some_and(|card| card.id == "corners.round"))
+    };
+    let fits = ["on", "off", "up", "down"].contains(&end.to_lowercase().as_str()) && (is_bare(thing) || is_look(thing)) && held(phrases, last, here, Kind::Say) != Read::No;
     if !fits {
         return None;
     }
@@ -1474,13 +3373,16 @@ fn there(part: &str, before: &Reading) -> Option<String> {
         "follow it",
         "follow",
         "go with it",
+        "take me with it",
+        "take me along",
+        "bring me along",
         "go to it",
         "switch to it",
     ];
     let card = before.card.filter(|_| THERE.contains(&part.to_lowercase().as_str()))?;
     match (card.id, &before.values[..]) {
-        ("window.to_ws", [number]) => Some(format!("go to workspace {}", number.id)),
-        ("window.to_screen", _) => Some("go to the other screen".into()),
+        ("window.to_ws", [number]) | ("app.to_ws", [_, number]) => Some(format!("go to workspace {}", number.id)),
+        ("window.to_screen" | "app.to_screen", _) => Some("go to the other screen".into()),
         _ => None,
     }
 }
@@ -1557,15 +3459,42 @@ fn part_of(phrases: &[Phrase], part: &str, before: &[String], here: &Here) -> Op
         Read::Out(why) if why.ends_with("already.") => stays(phrases, part, here),
         _ => None,
     };
-    if !alone.as_ref().is_some_and(|reading| reading.evidence == Evidence::Whole) {
+    // In "turn off the gaps and the rounded corners" both go. "No gaps, rounded
+    // corners" and "hide the bar, rounded corners" ask for the corners.
+    const TAKES: &[&str] = &["off", "disable", "remove", "rid", "kill", "drop", "hide", "lose", "ditch", "away"];
+    const LOOKS: &[&str] = &["gap", "gaps", "border", "borders", "animations", "shadows", "blur", "transparency"];
+    let said = |list: &[&str]| before.iter().any(|word| list.contains(&phrase::plain(word).as_str()));
+    let taken = said(TAKES) && !starts_an_order(&words[0]);
+    let is_wanted = |card: &cards::Card| card.id == "corners.round" && !said(LOOKS) && !words[0].eq_ignore_ascii_case("the");
+    let may_go = |reading: &Reading| taken && reading.card.is_some_and(|card| card.way == Way::On && !is_wanted(card));
+    let other_way = |reading: &Reading, off: &Reading| match (reading.card, off.card) {
+        (Some(on), Some(off)) => off.way == Way::Off && on.things == off.things,
+        _ => false,
+    };
+    if !alone.as_ref().is_some_and(|reading| reading.evidence == Evidence::Whole && !may_go(reading)) {
         for end in (1..before.len()).rev() {
             let full = [&before[..end], &words].concat();
             match one(phrases, &full.join(" "), here) {
-                Read::One(reading) if reading.evidence == Evidence::Whole => return Some((reading, full)),
+                Read::One(reading) if reading.evidence == Evidence::Whole && alone.as_ref().is_none_or(|alone| alone.evidence != Evidence::Whole || other_way(alone, &reading)) => {
+                    return Some((reading, full))
+                }
                 _ => {}
             }
         }
     }
+    // "Turn of wifi and bluetooth" has a slip in the verb they share.
+    if alone.is_some() && held(phrases, part, here, Kind::Say) == Read::No {
+        for end in (1..before.len()).rev() {
+            let full = [&before[..end], &words].concat();
+            if let Read::One(reading) = held(phrases, &full.join(" "), here, Kind::Say) {
+                return Some((reading, full));
+            }
+        }
+    }
+    let alone = alone.or_else(|| match look(part, here) {
+        Read::One(reading) => Some(reading),
+        _ => None,
+    });
     alone.map(|reading| (reading, words))
 }
 
@@ -1862,7 +3791,11 @@ fn is_a_step(card: &cards::Card) -> bool {
 fn quarrel(one: &Reading, other: &Reading) -> bool {
     let (Some(card), Some(new)) = (one.card, other.card) else { return false };
     if card.id == new.id {
-        // "Open Spotify and Obsidian" wants both.
+        // "Open Spotify and Obsidian" wants both. "Spotify on 2 and Signal on 3"
+        // is about two windows.
+        if card.id.starts_with("app.") && one.values.first() != other.values.first() {
+            return false;
+        }
         return one.values != other.values && !is_an_opening(card) && card.id != "close.app";
     }
     let opposite = matches!(
@@ -1940,6 +3873,23 @@ fn is_a_plain_word(phrase: &Phrase, fit: &Fit, words: &[&str], here: &Here) -> b
     }
     let is_plain = matches!(words, [word] if apps::is_plain(&phrase::plain(word)));
     is_a_name(phrase.card, fit) && fit.values.iter().any(|app| is_plain || here.apps.needs_a_verb(&app.id))
+}
+
+/// A card for the window of an app, or one that ends the app.
+fn is_of_an_app(card: &cards::Card) -> bool {
+    card.id.starts_with("app.") || ["close.app", "focus.app"].contains(&card.id)
+}
+
+/// True for "make the cursor bigger" and "restore my files". Cursor and Files are
+/// apps as well, but a request like these is about the thing. "The Cursor window"
+/// is about the app.
+pub fn is_a_thing(words: &[&str]) -> bool {
+    const THINGS: &[&str] = &["cursor", "code", "text", "characters", "fonts", "clock", "disks"];
+    let plain: Vec<String> = words.iter().map(|word| phrase::plain(word)).collect();
+    let has = |words: &[&str]| plain.iter().any(|word| words.contains(&word.as_str()));
+    let names = |pair: &[String]| ["the", "my", "this", "that", "a"].contains(&pair[0].as_str()) && THINGS.contains(&pair[1].as_str());
+    let is_file = has(&["files"]) && has(&["hide", "restore", "recover", "lost"]);
+    !has(&["window", "app", "program", "editor"]) && (is_file || plain.windows(2).any(names))
 }
 
 /// True if there is nothing in the request but the name of an app.
@@ -2230,7 +4180,10 @@ open.search	may	look for {text}
             for said in phrase::spelled(phrase, 20) {
                 for more in ["twice", "again", "every", "never", "other", "not"] {
                     for request in [format!("{said} {more}"), format!("{more} {said}")] {
-                        assert_eq!(short(&request), "no", "{request}");
+                        // "Again" puts a thing back to how it was, so that is read first.
+                        let got = short(&request);
+                        let fits = got == "no" || more == "again" && got.ends_with(" Likely");
+                        assert!(fits, "{request}: {got}");
                     }
                 }
             }
@@ -2471,7 +4424,7 @@ open.search	may	look for {text}
             ("hey", "no"),
             // These say something.
             ("always mute the sound", "no"),
-            ("mute the sound again", "no"),
+            ("mute the sound again", "sound.mute Likely"),
             ("mute all the sound", "no"),
         ]);
     }
@@ -2510,15 +4463,20 @@ open.search	may	look for {text}
             ("It's late. Lock the screen.", "lock Likely"),
             ("lock the screen because i am leaving", "lock Likely"),
             ("the room is dark so turn on night light", "night.on Likely"),
-            ("good night, lock", "lock Likely"),
+            ("good night, lock", "lock Whole"),
             // What "it" is stands in the first part.
             ("i think the bar is ugly, hide it", "bar.hide Likely"),
             ("the mic is open, mute it", "mic.mute Likely"),
             ("the bar is over the dock, hide it", "no"),
             // A wish, a time or a condition is no remark.
-            ("turn off bluetooth, i want to sleep", "no"),
+            ("turn off bluetooth, i want some music", "no"),
+            // What somebody is about to do is none for the computer.
+            ("turn off bluetooth, i want to sleep", "bt.off Likely"),
+            ("lock the screen, getting a coffee", "lock Likely"),
+            ("cooking, turn off bluetooth", "bt.off Likely"),
             ("lock the screen, i am leaving at 7", "no"),
-            ("mute the sound but not the mic", "no"),
+            ("mute the sound but not the mic", "sound.mute Likely"),
+            ("mute everything but not the mic", "no"),
             ("the song is over, when it is mute the sound", "no"),
             // "Louder" alone could be for anything.
             ("the battery is old, louder", "no"),
@@ -2553,7 +4511,7 @@ open.search	may	look for {text}
     fn a_short_form_is_written_out() {
         all_are(&[
             ("lock ur screen", "lock Likely"),
-            ("lemme go to ws 4", "no"),
+            ("lemme go to ws 4", "ws.go=4 Likely"),
             ("go to ws 4", "ws.go=4 Likely"),
             ("unmute the vol", "no"),
             ("turn up the vol pls", "sound.up Likely"),
@@ -2780,7 +4738,7 @@ open.search	may	look for {text}
             ("music", "no"),
             ("music please", "Play the music"),
             ("don't hide this window", "no"),
-            ("play this song again", "no"),
+            ("play this song again", "Start from the beginning"),
             ("what was that song", "What is playing"),
             ("everything is too bright", "Make the screen darker"),
             ("everything is too dark", "Make the screen brighter"),
@@ -2841,6 +4799,17 @@ open.search	may	look for {text}
             kit.sys.reply("hypr j/clients", &format!("[{windows}]"));
             let Read::One(reading) = read("bring up firefox", &kit.here()) else { panic!("{id}") };
             assert_eq!(reading.card.map(|card| card.id), Some(id));
+        }
+        // The same for one that should come to a workspace.
+        for (windows, here, there) in [
+            (window, "Bring Firefox to this workspace", "Move Firefox to workspace 5"),
+            ("", "Open Firefox", "Go to workspace 5\nOpen Firefox"),
+        ] {
+            kit.sys.reply("hypr j/clients", &format!("[{windows}]"));
+            for (request, wanted) in [("bring firefox over here", here), ("put firefox on workspace 5", there)] {
+                let Read::One(reading) = read(request, &kit.here()) else { panic!("{request}") };
+                assert_eq!(reading.title, wanted, "{request}");
+            }
         }
     }
 
@@ -2915,7 +4884,7 @@ open.search	may	look for {text}
     fn a_question_mark_asks() {
         all_are(&[
             ("bluetooth on?", "bt.on Likely"),
-            ("could you turn bluetooth on?", "no"),
+            ("could you turn bluetooth on?", "bt.on Likely"),
             ("could you turn on bluetooth?", "bt.on Whole"),
             ("what song is this?", "music.what Whole"),
         ]);
@@ -3060,7 +5029,7 @@ open.search	may	look for {text}
             // Only an app or a page is opened for something.
             ("i want to code lock the screen", "no"),
             ("i have firefox open", "no"),
-            ("what is open", "no"),
+            ("what is open", "Say which windows are open"),
             ("the baby is sleeping mute everything", "Mute the sound"),
             ("im recording turn on do not disturb", "Turn do not disturb on"),
         ]);
@@ -3070,8 +5039,7 @@ open.search	may	look for {text}
     fn it_is_what_the_remark_is_about() {
         say_all(&[
             ("firefox is annoying close it", "Close Firefox"),
-            // Only the window in use has another size.
-            ("firefox is annoying make it bigger", "no"),
+            ("firefox is annoying make it bigger", "Make the window of Firefox bigger"),
             ("everything is huge make it smaller", "Make everything smaller"),
             ("the screen keeps going dark stop that", "Keep the screen awake"),
             ("the mic is on turn it off", "Mute the microphone"),
@@ -3080,6 +5048,78 @@ open.search	may	look for {text}
             // There is no next one of these.
             ("the gaps are ugly next one", "no"),
             ("the bar is annoying hide it", "Hide the bar"),
+        ]);
+    }
+
+    #[test]
+    fn windows_are_moved_and_found_in_everyday_words() {
+        say_all(&[
+            ("chuck this on my external monitor", "Move this window to the other screen"),
+            ("get this onto the next desktop", "Move this window to the next workspace"),
+            ("put this on its own workspace", "Move this window to an empty workspace"),
+            ("chuck this window on 3 but keep me here", "Move this window to workspace 3"),
+            ("this is way too narrow", "Make this window wider"),
+            ("make both windows the same size", "Give both windows here the same size"),
+            ("split the other way", "Turn the split of this window the other way"),
+            ("alt tab", "Go to the window from before"),
+            ("turn the windows so they're stacked", "Put the windows here one above the other"),
+            ("it keeps staying on top, stop that", "Stop keeping this window on top"),
+            ("close the one on the left", "no"),
+            ("minimize the one on the right", "no"),
+            ("change the layout so this is below", "no"),
+            ("unhide firefox", "Go to Firefox"),
+            ("go back to where i just was", "Go back to the last workspace"),
+            ("pull firefox into this workspace", "Bring Firefox to this workspace"),
+            ("i can't find my firefox window", "Go to Firefox"),
+            ("reset the window sizes", "Give both windows here the same size"),
+            ("take me bck to the window i was jst in", "Go to the window from before"),
+            ("go to the window on the left", "Go to the window on the left"),
+            ("keep firefox on top of everything", "Keep Firefox on top"),
+            ("i'm stuck in full screen", "Leave full screen"),
+            ("minimize everything", "Go to an empty workspace"),
+            ("which desktop am i on", "Say which workspace this is"),
+            ("move firefox to workspace 2 and go there", "Move Firefox to workspace 2\nGo to workspace 2"),
+            ("firefox on workspace 2 and calculator on 3", "Move Firefox to workspace 2\nMove Calculator to workspace 3"),
+            ("toggle full screen", "Make this window full screen"),
+            ("close what froze", "End this program by force"),
+            ("switch focus to the other window", "Go to the next window"),
+            ("stop this from staying on top", "Stop keeping this window on top"),
+            ("move focus to firefox", "Go to Firefox"),
+            ("get rid of this window for now", "Minimize this window"),
+            ("don't let this window go behind others", "Keep this window on top"),
+            ("firefox to 2 and take me with it", "no"),
+            ("move firefox over to 2 and take me with it", "Move Firefox to workspace 2\nGo to workspace 2"),
+            ("change window", "Go to the next window"),
+            // None of these is about a window.
+            ("put spotify in the dock", "no"),
+            ("put firefox in the dock", "no"),
+            ("make the cursor bigger", "no"),
+            ("my cursor is stuck", "no"),
+            ("restore my files", "no"),
+            ("change my cursor", "no"),
+            ("don't minimize everything", "no"),
+            ("make the bar wider", "no"),
+            ("bind alt tab to the last window", "no"),
+            ("what does alt f4 do", "no"),
+            ("split the bill", "no"),
+        ]);
+    }
+
+    #[test]
+    fn the_areas_work_side_by_side() {
+        say_all(&[
+            ("no sound no notifications", "Mute the sound\nTurn do not disturb on"),
+            ("firefox on workspace 2 and mute the sound", "Move Firefox to workspace 2\nMute the sound"),
+            (
+                "no gaps, and put this window on the left",
+                "Turn window gaps off\nSwap this window with the one on the left",
+            ),
+            // These say which one, and a part left out would change another one.
+            ("close the window i opened before lunch", "no"),
+            ("close the app i have open", "no"),
+            ("open the folder i made yesterday", "no"),
+            ("go back", "no"),
+            ("turn everything down", "no"),
         ]);
     }
 
@@ -3209,5 +5249,149 @@ open.search	may	look for {text}
         // One thing in two ways, and the screen for two things.
         assert_eq!(together(vec![card("sound.up"), model("audio output volume lower")]), None);
         assert_eq!(together(vec![card("lock"), model("capture screenshot region")]), None);
+    }
+
+    /// The real cards, on a desktop with a few apps.
+    #[test]
+    fn long_courtesy_changes_nothing() {
+        for polite in [
+            "hi there, would you mind turning down the volume for me please",
+            "hello, i would really like it if you could turn down the volume",
+            "can you do me a favour and turn down the volume",
+            "if its not too much trouble could you turn down the volume",
+            "Good evening. Please be so kind as to turn down the volume.",
+            "sorry to bother you but can you turn down the volume",
+            "I'd love for you to turn down the volume",
+            "is there any way you could turn down the volume",
+            "hey siri turn down the volume",
+            "Dear computer, turn down the volume, thank you very much",
+            "would you be able to turn down the volume so i can sleep",
+        ] {
+            say_all(&[(polite, "Turn the volume down")]);
+        }
+    }
+
+    #[test]
+    fn what_is_taken_back_is_not_done() {
+        say_all(&[
+            ("volume to 40, no, 50", "Set the volume to 50%"),
+            ("open spotify, no wait, firefox", "Open Firefox"),
+            ("turn off the wifi, i mean the bluetooth", "Turn Bluetooth off"),
+            ("move the bar to the left, no, to the right", "Move the bar to the right"),
+            ("no i said louder", "Turn the volume up"),
+            ("mute the mic, not the speakers", "Mute the microphone"),
+            // These want both, make an exception, or do not say what to do.
+            ("no gaps, no animations", "Turn window gaps off\nTurn animations off"),
+            ("mute everything but not spotify", "no"),
+            ("open firefox, i mean close it", "no"),
+            // The first words still say when.
+            ("remind me to restart, i mean shut down", "no"),
+            ("in ten minutes, actually, lock the screen", "no"),
+            ("when the song ends, no wait, mute the sound", "no"),
+            // And these leave something out that Makase cannot leave out.
+            ("mute the sound but not the alarm", "no"),
+            ("mute everything but spotify", "no"),
+            ("i wanted to mute the mic", "Mute the microphone"),
+            ("make sure the wifi is off", "Turn Wi-Fi off"),
+            ("i think the wifi is off", "no"),
+            ("thanks, now hide the bar", "Hide the bar"),
+            ("not that, i meant the microphone", "no"),
+            ("do not disturb", "Turn do not disturb on"),
+        ]);
+    }
+
+    #[test]
+    fn a_list_needs_no_commas() {
+        say_all(&[
+            ("no bar no gaps no animations", "Hide the bar\nTurn window gaps off\nTurn animations off"),
+            ("volume up brightness down", "Turn the volume up\nMake the screen darker"),
+            ("turn off wifi bluetooth and notifications", "Turn Wi-Fi off\nTurn Bluetooth off\nTurn do not disturb on"),
+            ("set brightness and volume to 50", "Set the brightness to 50%\nSet the volume to 50%"),
+            ("turn the volume and the brightness down", "Turn the volume down\nMake the screen darker"),
+            ("start firefox as well as spotify", "Open Firefox\nOpen Spotify"),
+            ("i don't want gaps or animations", "Turn window gaps off\nTurn animations off"),
+            ("bluetooth and wifi on please", "Turn Bluetooth on\nTurn Wi-Fi on"),
+            ("no sound and no notifications", "Mute the sound\nTurn do not disturb on"),
+            // Here the slip is in the verb for both.
+            ("turn of wify and blutooth", "Turn Wi-Fi off\nTurn Bluetooth off"),
+            // One thing with two names is no list.
+            ("turn off notification sounds", "no"),
+            ("open firefox settings", "no"),
+        ]);
+    }
+
+    #[test]
+    fn a_complaint_is_an_order() {
+        say_all(&[
+            ("why is it so loud", "Turn the volume down"),
+            ("the screen is so dim", "Make the screen brighter"),
+            ("i think it's too loud", "Turn the volume down"),
+            ("it's a bit too loud for my taste, could you lower it", "Turn the volume down"),
+            ("the volume's too low", "Turn the volume up"),
+            ("it's a little loud", "Turn the volume down"),
+            ("so loud", "Turn the volume down"),
+            ("so bright", "Make the screen darker"),
+            ("so lock", "Lock the screen"),
+            ("the screen is pretty dark", "Make the screen brighter"),
+            ("it would be nice if the bar was hidden", "Hide the bar"),
+            ("i don't want to hear the music anymore", "Pause the music"),
+            ("is the screen very bright", "no"),
+            ("it's not very loud", "no"),
+            ("the screen is so beautiful", "no"),
+            ("it isn't too loud", "no"),
+            ("do you think the screen is too bright", "no"),
+        ]);
+    }
+
+    #[test]
+    fn a_remark_is_no_second_order() {
+        say_all(&[
+            ("turn off the wifi, i dont need it right now", "Turn Wi-Fi off"),
+            ("pause the music for a sec, my mom's calling", "Pause the music"),
+            ("love this song, turn it up", "Turn the volume up"),
+            ("mute the sound, it needs to come back in an hour", "no"),
+            ("turn on night light, i like it every evening", "no"),
+            ("close the curtains", "no"),
+            ("lock the front door, i'm going out", "no"),
+            ("i don't want the wifi to turn off", "no"),
+            ("i want the bar gone at night", "no"),
+        ]);
+    }
+
+    #[test]
+    fn a_name_for_a_kind_of_thing_and_a_reason_are_read() {
+        say_all(&[
+            ("flight mode", "Turn airplane mode on"),
+            ("airplane mode off please", "Turn airplane mode off"),
+            ("turn airplane mode on and open my documents", "no"),
+            ("turn the keyboard light on", "Turn the keyboard light up"),
+            ("keep this little window above the rest", "Keep this window on top"),
+            ("open clipboard history like win+v", "Open the clipboard history"),
+            ("set the time zone to lisbon", "Open the list of time zones"),
+            ("open edge or whatever browser is on here", "Open the browser"),
+            ("open youtube or netflix", "no"),
+            ("skip this one and turn it up a bit", "Next song\nTurn the volume up"),
+            ("turn the brightness down and turn it up to 20", "no"),
+            ("open netflix and go full screen", "Open Netflix full screen"),
+            ("night light off, i need to see the real colors", "Turn the night light off"),
+            ("restart the sound, nothing comes out of the speakers", "Restart the sound"),
+            ("mute the sound, i need it back in an hour", "no"),
+            ("the kids pressed something and the bar vanished, show it again", "Show the bar"),
+            ("grab a bit of the screen to paste in slack", "Take a screenshot of an area"),
+        ]);
+    }
+
+    #[test]
+    fn the_model_gets_the_order_alone() {
+        for (request, wanted) in [
+            ("hi there, could you make the borders thinner, my eyes hurt", "make the borders thinner"),
+            ("no gaps no borders no rounding", "no gaps, no borders, no rounding"),
+            ("neither gaps nor borders", "no gaps, no borders"),
+            ("remind me to call mom, she's sick", "remind me to call mom, she's sick"),
+            ("remind me in 20 minutes to fill the hole", "remind me in 20 minutes to fill the hole"),
+            ("use the Nord theme", "use the Nord theme"),
+        ] {
+            assert_eq!(tidied(request), wanted, "{request}");
+        }
     }
 }

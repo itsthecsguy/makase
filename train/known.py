@@ -21,19 +21,26 @@ SWITCHES = [
 # differs from its label has to go, unless this binary does not have the card.
 RIGHT = {
     "turn off wifi": ("net.wifi_off", "the label is from before Makase could turn Wi-Fi off"),
+    "set refresh rate to 120hz": ("panel.screen", "the card opens the panel, and the box says that the number is not in the plan"),
+    "set the resolution to 4k": ("panel.screen", "the same"),
+    "set the resoltion to 4k": ("panel.screen", "the same"),
+    "set refredh rate to 120hz": ("panel.screen", "the same"),
     "dark mode": ("theme.dark", "the card picks a theme, or says that this one is dark already"),
 }
 DOCK = "the card has the way of Omarchy 4.6, which shows a dock in more ways than the label knows"
 STEP = "the label asks for a size, and the card takes one step"
+PICK = "the label asks which theme, and the card opens the list of them or picks one"
 OPEN = "the label is from before Makase could open things"
 FACT = "the label is from before Makase could answer it"
 SCREEN = "the label is from before Makase could set the screen"
 MANY = "the model was taught a limit of three, and a list may have eight now"
 for card, why, requests in [
-    ("dock.hide", DOCK, ["auto hide the dock", "make the dock auto-hide"]),
+    ("dock.hide", DOCK, ["auto hide the dock", "make the dock auto-hide", "the dock should hide itself"]),
     ("dock.show", DOCK, ["stop hiding the dock", "keep the dock visible all the time", "stop hidng the dock"]),
     ("text.bigger", STEP, ["bigger text", "text bigger", "make text bigger", "biggger text", "text buigger", "make text bifger"]),
     ("text.smaller", STEP, ["smaller text", "smalleer text"]),
+    ("theme.pick", PICK, ["change the theme", "switch themes", "chanfe the theme"]),
+    ("theme.any", PICK, ["pick a new theme"]),
     ("open.app", OPEN, ["open firefox", "launch spotify", "start discord", "open spotify", "open slack"]),
     ("open.app", OPEN, ["open spotfy", "open fireefox", "launch spotift"]),
     ("close.app", "the label is from before Makase could close an app", ["kill chrome"]),

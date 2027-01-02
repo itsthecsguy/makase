@@ -279,7 +279,9 @@ pub fn take(slot: Slot, words: &[&str], here: &Here) -> Took {
             [word] => yes(apps::address(word)),
             _ => Took::No,
         },
-        Slot::Folder => yes(apps::folder_named(words).or_else(|| apps::folder_named(&[slipped(&text, FOLDERS)?]))),
+        Slot::Folder => yes(apps::folder_named(words)
+            .or_else(|| apps::folder_at_home(words, here.paths))
+            .or_else(|| apps::folder_named(&[slipped(&text, FOLDERS)?]))),
         Slot::Length => timers::length(words),
         Slot::Clock => timers::clock(words),
         Slot::Size => screen::size(words, here.sys),
@@ -354,7 +356,7 @@ pub fn is_put_right(slot: Slot, words: &[&str], value: &Value, here: &Here) -> b
         Slot::App => here.apps.named(words).is_empty() && here.apps.missing(words).is_none(),
         // Nobody said where the mail is.
         Slot::Site => apps::site_named(words, here.apps).is_none(),
-        Slot::Folder => apps::folder_named(words).is_none(),
+        Slot::Folder => apps::folder_named(words).or_else(|| apps::folder_at_home(words, here.paths)).is_none(),
         Slot::Side => !SIDES.contains(&text.as_str()),
         _ => false,
     }

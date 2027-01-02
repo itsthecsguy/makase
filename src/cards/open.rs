@@ -44,8 +44,25 @@ pub const CARDS: &[Card] = &[
     opens("open.shot", "Open the last screenshot", "Opened the last screenshot.", &["screenshot"]),
     read(opens("open.download", "Open the folder with the last download", "Opened the folder.", &["folder", "file"])),
     with(APP, opens("open.app", "Open {app}", "Opened {app}.", &["app"])),
+    // The window gets this once it is there, see `apps::THEN`.
+    with(APP, opens("open.full", "Open {app} full screen", "Opened {app}.", &["app", "window"])),
+    with(APP, opens("open.max", "Open {app} and fill the screen with it", "Opened {app}.", &["app", "window"])),
+    with(APP, opens("open.float", "Open {app} and let it float", "Opened {app}.", &["app", "window"])),
+    Card {
+        leaves: Leaves::First,
+        ..opens("open.settings", "Open Omarchy's setup menu", "Opened the setup menu.", &["settings"])
+    },
+    Card {
+        leaves: Leaves::First,
+        ..opens("open.apps", "Open the list of apps", "Opened the list of apps.", &["app"])
+    },
+    Card {
+        leaves: Leaves::First,
+        ..opens("open.store", "Open Omarchy's install menu", "Opened the install menu.", &["app"])
+    },
     with(FOLDER, opens("open.folder", "Open the {folder} folder", "Opened the {folder} folder.", &["folder"])),
     with(SITE, opens("open.site", "Open {site}", "Opened {site}.", &["site"])),
+    with(SITE, opens("open.site_full", "Open {site} full screen", "Opened {site} full screen.", &["site", "window"])),
     read(with(ADDRESS, opens("open.address", "Open {address}", "Opened {address}.", &["site"]))),
     read(with(TEXT, opens("open.search", "Search the web for {text}", "Searched the web for {text}.", &["search"]))),
     read(with(

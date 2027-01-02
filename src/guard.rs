@@ -14,7 +14,7 @@ use crate::request::{distance, parts};
 use crate::switch::plain;
 
 const NO_COMMAND: &str = "Makase has no command for that.";
-const SAID_NOT_TO: &str = "Makase did not plan that, because you said not to.";
+pub const SAID_NOT_TO: &str = "Makase did not plan that, because you said not to.";
 const ALL_WINDOWS: &str = "Makase can close this window, an app by its name or every window, but not some of them. For every window, type: close all windows";
 const AUTOSTART: &str = "Makase cannot take a program out of autostart. Its line is in ~/.config/hypr/autostart.lua.";
 const OFF_THE_BAR: &str = "Makase cannot take things off the bar. In a terminal, omarchy plugin list names them and omarchy plugin disable takes one off.";

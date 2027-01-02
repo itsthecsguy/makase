@@ -17,7 +17,7 @@ use crate::state::{self, Asked, Desktop};
 use crate::switch::{self, plain, Switch};
 use crate::system::{words, Paths, RealSystem, System};
 use crate::wire::{self, is_talk};
-use crate::{about, bind, clock, facts, fast, pick, reader, slash};
+use crate::{about, bind, clock, facts, fast, guard, pick, reader, slash};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::cell::OnceCell;
@@ -28,8 +28,14 @@ use std::path::PathBuf;
 /// requests that Makase cannot carry out.
 const SURE: f64 = 0.9;
 
-/// Questions about one setting are shorter than this many words.
-const LONGEST: usize = 10;
+/// Below this a plan that leaves a word of the request over is not shown at all.
+const NEAR: f64 = 0.55;
+
+/// Whether a search is in something that is open or on the disk.
+fn names_a_place(what: &str) -> bool {
+    const PLACES: &[&str] = &["page", "file", "files", "folder", "folders", "document", "documents", "app", "window", "terminal", "here"];
+    what.split(' ').any(|word| PLACES.contains(&word))
+}
 
 /// The reply when the model is not sure of the one it has.
 const NO_IDEA: &str = "Makase is not sure what you meant, so nothing was planned.";
@@ -538,6 +544,114 @@ fn doubt_of_left(left: &Left) -> Option<Doubt> {
     }
 }
 
+/// Plans the model falls back to, each with what a request for it says. Without
+/// such a word they were right in none of the labeled requests. Where it says
+/// `true` only a plan in doubt counts.
+const FALLBACKS: &[(&str, &[&str], bool)] = &[
+    ("trigger.capture.screenrecord", &["rec", "film", "captur", "clip", "cast", "video", "footage"], false),
+    (
+        "remove.",
+        &[
+            "unins", "remov", "delet", "rid", "throw", "kick", "purg", "drop", "wipe", "trash", "ditch", "nuke", "get", "take",
+        ],
+        false,
+    ),
+    (
+        "mute-toggle",
+        &["mut", "silen", "quiet", "off", "shut", "kill", "hush", "noise", "stop", "no ", "turn of"],
+        true,
+    ),
+];
+
+/// Whether this is such a plan and no word of the request asks for it.
+fn falls_back(text: &str, action: &Action, in_doubt: bool) -> bool {
+    let Action::Cmd { argv } = action else { return false };
+    let text = text.to_lowercase();
+    let says = |asks: &[&str]| asks.iter().any(|ask| text.contains(ask)) || plain(&text).iter().any(|word| request::is_slip(word, &["record", "recording", "remove", "uninstall"]));
+    let does = |name: &str| argv.last().is_some_and(|last| last.starts_with(name));
+    FALLBACKS.iter().any(|(name, asks, needs_doubt)| does(name) && (in_doubt || !needs_doubt) && !says(asks))
+}
+
+/// Why there is no plan, for a request that asks for something Makase cannot do
+/// or that the model only guessed at. `None` leaves the reply as it is.
+fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option<String> {
+    let actions = &understood.actions;
+    let guessed = is_unsure(&understood.timing);
+    let in_doubt = doubt.is_some();
+    let is_fallback = actions.iter().any(|action| falls_back(text, action, in_doubt));
+    if !says_nothing(actions) && !in_doubt && !is_fallback {
+        let is_elsewhere = actions.iter().any(|action| matches!(action, Action::Bind { .. })) && cover::is_key_of_a_program(text);
+        if is_elsewhere {
+            return Some(cover::INSIDE.into());
+        }
+        if cover::is_once_later(text) && cover::is_timed(actions) {
+            return cover::cannot(text, false);
+        }
+        // "Add a calculator widget" came out as the list of packages.
+        let is_package = |action: &Action| matches!(action, Action::Cmd { argv } if argv.last().is_some_and(|route| route == "install.package"));
+        if let Some(why) = cover::not_on_linux(text).filter(|_| actions.iter().any(is_package)) {
+            return Some(why);
+        }
+        let widget = plain(text).into_iter().find(|word| ["widget", "widgets"].contains(&word.as_str()));
+        return widget.filter(|_| actions.iter().any(is_package)).map(|word| format!("Makase has nothing for \"{word}\"."));
+    }
+    // A setting such as "keep the pointer still when windows change" is about the
+    // condition, and the model being unsure of it changes nothing there.
+    let are_settings = actions.iter().all(|action| matches!(action, Action::Set { .. }));
+    let is_timed = (!guessed || are_settings) && cover::is_timed(actions) && !cover::is_once_later(text);
+    if let Some(why) = cover::not_on_linux(text) {
+        return Some(why);
+    }
+    if let Some(why) = cover::cannot(text, is_timed) {
+        // "Take a screenshot and mail it to Lena" gets its first half, and the
+        // box names the other.
+        let rest = |part: &String| text.to_lowercase().replacen(&part.to_lowercase(), "", 1);
+        let is_named = matches!(doubt, Some(Doubt::Left(part)) if !guessed && cover::cannot(part, false).is_some() && cover::left_over(&rest(part), actions).is_empty());
+        return (!is_named).then_some(why);
+    }
+    if says_nothing(actions) {
+        return None;
+    }
+    if doubt == Some(&Doubt::Not) && negated(text, actions) && cover::only_forbids(text) {
+        return Some(guard::SAID_NOT_TO.into());
+    }
+    // The list of packages is what the model falls back to for "add milk to my
+    // shopping list". It says so itself when it is not sure.
+    let said = plain(text);
+    let lists_packages = |action: &Action| {
+        let named = ["install", "uninstall", "remove", "package", "app", "program", "software"];
+        matches!(action, Action::Cmd { argv } if argv.last().is_some_and(|route| ["install.package", "remove.package"].contains(&route.as_str())))
+            && !said.iter().any(|word| named.contains(&word.as_str()))
+            // "Get me docker", and not "get rid of it".
+            && !said.windows(2).any(|two| two[0] == "get" && two[1] != "rid")
+    };
+    // It makes a reminder of what it cannot place, too. "Hang up" became one in
+    // ten minutes.
+    let makes_up_a_time = |action: &Action| {
+        matches!(action, Action::Cmd { argv } if argv.len() > 1 && argv[0] == "reminder" && argv[1].starts_with(|c: char| c.is_ascii_digit())) && !cover::names_a_time(text)
+    };
+    if is_fallback || actions.iter().any(|action| lists_packages(action) || makes_up_a_time(action)) {
+        return Some(NO_IDEA.into());
+    }
+    // The model had something else in mind, and a word of the request is for
+    // nothing in its plan. Such a plan was wrong far more often than right.
+    let asks_for_it = || {
+        let left = cover::left_over(text, actions);
+        // "Keep awake until the download is done" asks for it in front, and the
+        // rest says how long.
+        let lower = text.to_lowercase();
+        let front = [" until ", " till ", " while "].iter().find_map(|word| lower.split_once(word)).map(|(front, _)| front);
+        if actions.iter().all(request::is_reminder) && cover::asks_for_a_reminder(text) || front.is_some_and(|front| cover::left_over(front, actions).is_empty()) {
+            return true;
+        }
+        // The parts of a list are read on their own, and the sureness is of the whole.
+        let is_list = actions.len() > 1 && matches!(doubt, Some(Doubt::Left(_)));
+        let is_near = (understood.timing.sureness >= NEAR || is_list) && doubt != Some(&Doubt::Not);
+        left.is_empty() || is_near && cover::is_asked_for(text, actions, &left) || actions.iter().all(|action| copies(text, action))
+    };
+    (guessed && !asks_for_it()).then(|| NO_IDEA.into())
+}
+
 fn doubt_of_model(text: &str, understood: &Understood) -> Option<Doubt> {
     if says_nothing(&understood.actions) {
         None
@@ -708,6 +822,14 @@ impl Desk<'_> {
     }
 
     fn question(&mut self, request: &str, question: Asked) -> Result<(Value, Timing), String> {
+        // "Tell me when the battery is full" wants to hear of it later.
+        let waits = ["tell me when ", "tell me once ", "tell me as soon ", "let me know ", "warn me ", "notify me "];
+        let is_for_later = matches!(question, Asked::State) && waits.iter().any(|start| request.to_lowercase().starts_with(start));
+        if is_for_later || matches!(question, Asked::What) {
+            if let Some(why) = cover::cannot(request, false) {
+                return Ok((self.found(request, answer(&why)), Timing::default()));
+            }
+        }
         match question {
             Asked::Change => self.change(request).map(|(event, timing, _)| (event, timing)),
             Asked::Makase => Ok((answer(state::ABOUT), Timing::default())),
@@ -718,8 +840,8 @@ impl Desk<'_> {
                 None => Err("could not read the current keybindings".into()),
             },
             Asked::KeysFor(what) => {
-                if let Some(keys) = self.near.fresh_keys(self.here.sys).and_then(|keys| state::keys_for(&what, keys)) {
-                    return Ok((answer(&keys), Timing::default()));
+                if let Some(line) = self.keys_by_name(&what)? {
+                    return Ok((answer(&line), Timing::default()));
                 }
                 let (known, timing) = self.known(&what)?;
                 let keys = self.near.keys(self.here.sys).unwrap_or("");
@@ -733,8 +855,8 @@ impl Desk<'_> {
                 Ok((event, timing))
             }
             Asked::HowTo(what) => {
-                if let Some(keys) = self.near.fresh_keys(self.here.sys).and_then(|keys| state::keys_for(&what, keys)) {
-                    return Ok((answer(&keys), Timing::default()));
+                if let Some(line) = self.keys_by_name(&what)? {
+                    return Ok((answer(&line), Timing::default()));
                 }
                 let (event, timing) = match self.card_for(&what)? {
                     Some(event) => (event, Timing::default()),
@@ -744,11 +866,17 @@ impl Desk<'_> {
                 // to name, the key is the answer.
                 Ok(match (event["summary"].as_str(), event["shortcut"].as_str()) {
                     (Some(does), Some(keys)) => (answer(&format!("{does}: {keys}")), timing),
+                    // A guess at a change says nothing about how it is done.
+                    // Nor is "search in this page" one for the web.
+                    _ if event["card"] == "open.search" && names_a_place(&what) => (answer("Makase cannot tell how to do that."), timing),
+                    _ if event["unsure"] == "guess" || event["text"] == request::WHAT || event["reason"] == NO_IDEA => {
+                        (self.found(&what, answer("Makase cannot tell how to do that.")), timing)
+                    }
                     _ => (event, timing),
                 })
             }
             // One fact about the desktop is no answer to a whole story.
-            Asked::State if request.split_whitespace().count() > LONGEST => {
+            Asked::State if state::is_long(request) => {
                 let event = self.found(request, answer("Makase only answers short questions about how this desktop is set."));
                 Ok((event, Timing::default()))
             }
@@ -760,10 +888,33 @@ impl Desk<'_> {
         }
     }
 
+    /// The key for something, as it is bound now. A card knows more ways to say a
+    /// thing than the names of the keys do, so it goes before those.
+    fn keys_by_name(&mut self, what: &str) -> Result<Option<String>, String> {
+        if let Some(line) = self.near.fresh_keys(self.here.sys).and_then(|keys| state::known_keys(what, keys)) {
+            return Ok(Some(line));
+        }
+        let keys = self.near.keys(self.here.sys).unwrap_or("");
+        if let Read::One(Reading { actions, title, .. }) = crate::read_cards(&state::order_of(what), &self.here) {
+            if let [action] = &actions[..] {
+                if let Some((_, keys)) = state::shortcut(action, keys) {
+                    return Ok(Some(format!("{title}: {keys}")));
+                }
+            }
+        }
+        Ok(state::keys_for(what, keys))
+    }
+
     /// The plan of the card for what somebody asks how to do, with its key. It
     /// was a question, so the plan is to be read first.
     fn card_for(&mut self, what: &str) -> Result<Option<Value>, String> {
-        let Read::One(reading) = crate::read_cards(what, &self.here) else {
+        // "Maximize a window" is about any, and the plan for it about this one.
+        let this = format!("{what} ").replace(" a window ", " this window ").replace(" an app ", " this app ");
+        let read = |text: &str| match crate::read_cards(text, &self.here) {
+            Read::One(reading) => Some(reading),
+            _ => None,
+        };
+        let Some(reading) = read(what).or_else(|| read(this.trim_end())) else {
             return Ok(None);
         };
         let reading = Reading {
@@ -838,7 +989,7 @@ impl Desk<'_> {
     }
 
     fn change(&mut self, asked: &str) -> Result<(Value, Timing, By), String> {
-        let asked = &crate::reader::written_out(asked).unwrap_or_else(|| asked.into());
+        let asked = &reader::tidied(asked);
         let request = in_minutes(asked);
         let pieces = Some(asked.as_str()).filter(|asked| fast::enabled() && !slash::is(asked));
         let mut pieces = pieces.and_then(|asked| reader::mixed(asked, &self.here));
@@ -998,6 +1149,9 @@ impl Desk<'_> {
     fn planned(&mut self, request: &str, understood: Understood) -> Result<Value, String> {
         let Here { catalog, sys, .. } = self.here;
         let (own_doubt, doubt) = doubts(request, &understood);
+        if let Some(why) = refusal(request, &understood, doubt.as_ref()) {
+            return Ok(self.found(request, json!({ "event": "handoff", "reason": why })));
+        }
         // The model was taught a limit of three, and this one is higher.
         let read = if request::is_too_many(&understood.actions) {
             vec![Action::Handoff {
@@ -1108,6 +1262,87 @@ mod tests {
         ] {
             assert_eq!(negated(text, &actions), missed, "{text}");
         }
+    }
+
+    fn guessed(line: &str, sureness: f64) -> Understood {
+        let timing = Timing {
+            steps: 5,
+            sureness,
+            ..Timing::default()
+        };
+        Understood {
+            timing,
+            ..understood(vec![cmd(line)], None)
+        }
+    }
+
+    fn refused(text: &str, understood: &Understood) -> Option<String> {
+        refusal(text, understood, doubt(text, understood).as_ref())
+    }
+
+    #[test]
+    fn a_wrong_guess_is_no_plan() {
+        for (text, line, sureness) in [
+            ("turn on my controller", "audio output volume mute-toggle", 0.57),
+            ("make voices clearer", "audio output volume mute-toggle", 0.78),
+            ("put a weather widget on the desktop", "menu summon install.package", 0.73),
+            ("rgb to red", "theme set Ristretto", 0.13),
+            ("turn the sound down only when the ads play", "audio output volume lower", 0.97),
+            ("mute notifications except discord", "toggle notification silencing on", 1.0),
+            ("lock the front door", "system lock", 0.99),
+            ("hang up", "reminder 10 hang-up", 0.99),
+            ("turn off ads", "menu summon remove.package", 0.99),
+            ("use the webcam mic", "menu summon trigger.capture.screenrecord.webcam", 0.99),
+            ("hdmi sound please", "audio output volume mute-toggle", 0.99),
+            ("let people reach me again", "reminder 100 reach", 0.3),
+            ("give vlc its own volume", "menu summon install.package", 0.99),
+            ("add a calculator widget", "menu summon install.package", 0.99),
+        ] {
+            assert!(refused(text, &guessed(line, sureness)).is_some(), "{text}");
+        }
+        assert_eq!(refused("make voices clearer", &guessed("audio output volume mute-toggle", 0.78)).as_deref(), Some(NO_IDEA));
+        assert_eq!(
+            refused("dont mute me", &guessed("audio output volume mute-toggle", 1.0)).as_deref(),
+            Some(guard::SAID_NOT_TO)
+        );
+    }
+
+    #[test]
+    fn a_right_plan_in_doubt_stays() {
+        for (text, line, sureness) in [
+            // Nothing is left over, so the doubt is the model's alone.
+            ("turn on the night light", "toggle nightlight on", 0.7),
+            // A word more than the plan has a use for.
+            ("no popups while im presenting", "toggle notification silencing on", 0.75),
+            ("get me docker", "menu summon install.package", 0.7),
+            ("poke me in 15", "reminder 15 poke", 0.7),
+            ("note to self, buy bread, 20 min", "reminder 20 bread", 0.7),
+            ("shout at me in 10 min", "reminder 10 shout", 0.7),
+            ("keep awake until the download is done", "toggle idle stay-awake", 0.5),
+            ("reord my screen", "menu summon trigger.capture.screenrecord", 0.99),
+            ("no sound", "audio output volume mute-toggle", 0.7),
+            ("remid me to call mom tonight", "reminder 60 call", 0.9),
+            ("shh, mute it", "audio output muted on", 0.7),
+            ("trun on the nigth light", "toggle nightlight", 0.86),
+            ("pair a new bluetooth mouse", "shell shell toggle omarchy.bluetooth", 0.88),
+            ("lock it brb getting coffee", "system lock", 1.0),
+            ("keep the screen awake while the download runs", "toggle idle stay-awake", 1.0),
+            ("gg shut it down", "system shutdown", 1.0),
+        ] {
+            assert_eq!(refused(text, &guessed(line, sureness)), None, "{text}");
+        }
+        let list = Understood {
+            actions: vec![cmd("theme bg next"), cmd("display text size 10")],
+            left: Some("text a bit smaller".into()),
+            ..guessed("system lock", 0.01)
+        };
+        assert_eq!(refused("wallpaper next and text a bit smaller", &list), None);
+        // The box names the half that cannot be done.
+        let half = Understood {
+            left: Some("mail it to lena".into()),
+            ..guessed("capture screenshot smart", 1.0)
+        };
+        assert_eq!(refused("take a screenshot and mail it to lena", &half), None);
     }
 
     fn understood(actions: Vec<Action>, left: Option<&str>) -> Understood {
@@ -1335,16 +1570,25 @@ mod tests {
         for (text, left, unsure) in [
             ("dim the screen", None, json!(false)),
             ("dim the screen and order a pizza", Some("order a pizza"), json!("left")),
-            ("don't dim the screen", None, json!("not")),
+            ("never make the screen brighter, dim it", None, json!("not")),
             // Only `cover` sees what is wrong with these.
             ("dim the screen with the music paused", None, json!("guess")),
-            ("make the screen dimmer when the battery is low", None, json!("guess")),
         ] {
             let event = desk.planned(text, understood(vec![cmd("brightness display 10%-")], left)).unwrap();
             let tier = if unsure == false { "apply" } else { "confirm" };
             assert_eq!((&event["event"], &event["unsure"], &event["tier"]), (&json!("proposal"), &unsure, &json!(tier)), "{text}");
             assert_eq!(event.get("left").and_then(Value::as_str), left, "{text}");
             assert!(unsure == false || event["once"] == false, "{text}");
+        }
+        for (text, why) in [
+            ("don't dim the screen", guard::SAID_NOT_TO),
+            (
+                "make the screen dimmer when the battery is low",
+                "Makase acts right away. It cannot wait for something to happen first.",
+            ),
+        ] {
+            let event = desk.planned(text, understood(vec![cmd("brightness display 10%-")], None)).unwrap();
+            assert_eq!(event, json!({ "event": "handoff", "reason": why }), "{text}");
         }
     }
 

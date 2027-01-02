@@ -225,6 +225,7 @@ case "$*" in
   "brightness display") echo 50% ;;
   "battery status --shell") printf 'percentage\t64%%\nstate\tdischarging\ntime\t3h 10m\n' ;;
   "battery limit status") way off on ;;
+  "capture screenrecording --status") is_b ;;
   "default browser") echo Firefox ;;
   "default terminal") echo foot ;;
   "default editor") echo nvim ;;

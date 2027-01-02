@@ -278,6 +278,10 @@ fn clock(read: &[String], at: usize, mut day: Day) -> Option<Clock> {
     let word = |at: usize| read.get(at).map_or("", String::as_str);
     let (hour, minute, mut half, mut sure) = time_in(word(at).trim_start_matches('@'))?;
     let mut at = at + 1;
+    // "A reminder for 20 minutes" is no reminder for 20:00.
+    if half != Half::Am && half != Half::Pm && ["min", "sec", "hour", "hr"].iter().any(|unit| word(at).starts_with(unit)) {
+        return None;
+    }
     match word(at) {
         "am" | "a.m" if half == Half::Unsaid => (half, sure, at) = (Half::Am, true, at + 1),
         "pm" | "p.m" if half == Half::Unsaid => (half, sure, at) = (Half::Pm, true, at + 1),
@@ -489,6 +493,8 @@ mod tests {
             "remind me tomorrow to call sam",
             "remind me tomorrow to look at 5 photos",
             "remind me to book a table for 6",
+            "set a reminder for 20 minutes",
+            "a reminder for 15 minutes please",
             "remind me to leave",
             "remind me at 25:00 to leave",
             "remind me at 13pm to leave",

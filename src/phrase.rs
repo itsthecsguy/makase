@@ -49,6 +49,8 @@ pub struct Phrase {
     parts: Vec<Part>,
     /// The words it can start with. `None` if a slot can come first.
     starts: Option<Vec<Word>>,
+    /// A bit for the first letter of each of those, see `bit`.
+    letters: u64,
 }
 
 impl Phrase {
@@ -60,8 +62,16 @@ impl Phrase {
     /// A quick look at the first word, as most phrases are about something else.
     fn can_start(&self, said: &Said, mend: usize) -> bool {
         let Some(starts) = &self.starts else { return true };
-        mend > 0 && said.odd.first() == Some(&true) || starts.iter().any(|word| word.takes(&said.plain[..said.plain.len().min(2)]).is_some())
+        if mend > 0 && said.odd.first() == Some(&true) {
+            return true;
+        }
+        said.plain.first().is_some_and(|first| self.letters & bit(first) != 0) && starts.iter().any(|word| word.takes(&said.plain[..said.plain.len().min(2)]).is_some())
     }
+}
+
+/// The first letter of a word as one of 64 bits. Two letters may share one.
+fn bit(word: &str) -> u64 {
+    word.bytes().next().map_or(u64::MAX, |letter| 1 << (letter & 63))
 }
 
 /// A phrase that fits.
@@ -230,7 +240,15 @@ fn compile(card: &'static Card, kind: Kind, text: &str, lists: &[(&str, &str)]) 
     }
     let mut starts = Some(Vec::new());
     first_words(&parts, &mut starts);
-    Ok(Phrase { card, kind, empty, parts, starts })
+    let letters = starts.iter().flatten().fold(0, |all, word| all | bit(&word.plain));
+    Ok(Phrase {
+        card,
+        kind,
+        empty,
+        parts,
+        starts,
+        letters,
+    })
 }
 
 /// Adds the words these parts can start with, and says whether they can all be

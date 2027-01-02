@@ -19,8 +19,10 @@ Makase can now open your apps, sites and folders, control single windows and wor
 New things to ask for:
 
 - **Windows.** "Make this window full screen", "keep it on top", "let this window float", "move this window to workspace 3", "minimize this window", "make this window bigger", "center this window". A tiled window floats to get to the center. It is always the window you were in when you opened the box, and the box shows its title. Undo puts the window back. "Close this window" takes two Enters, because no undo brings back what was in it.
+- **The window of an app.** "Move Firefox to workspace 2", "minimize Spotify", "keep the calculator on top". And for the window you are in, "make it wider", "put these side by side", "swap the two windows" and "move this to an empty workspace".
 - **Workspaces and screens.** "Go to workspace 3", "next workspace", "go to the other screen".
-- **Apps, sites and folders.** "Open firefox", "go to slack", "close spotify", "open youtube", "open my downloads", "open the last screenshot". A typing slip in the name is fine when only one app fits.
+- **Apps, sites and folders.** "Open firefox", "go to slack", "close spotify", "open youtube", "open my downloads", "open the last screenshot". A typing slip in the name is fine when only one app fits. Several at once work too, as in "open Firefox and Spotify", and so does an app by what it is for, such as "the notes app".
+- **Looks.** "A green theme", "no gaps and no borders", "more space between the windows", "round corners".
 - **Searches.** "Search for red shoes" opens Google in your browser, and "search youtube for lofi" opens YouTube. So these words leave your computer, and the plan shows the address first.
 - **Music.** "Pause the music", "next song", "skip ahead 30 seconds", "what song is this".
 - **And more.** A see-through or solid bar, Wi-Fi on and off, disconnecting a VPN, turning the screen off, a charge limit for the battery where the computer has one, dictation, "use a dark theme", "make the text bigger", and the panels for Wi-Fi, Bluetooth, sound, power and the calendar.
@@ -34,6 +36,7 @@ How the box works now:
 - **Reasons are only reasons.** "Mute the sound, my head hurts" only mutes. It works without the comma too, as in "the phone is ringing mute the music".
 - **"It" is what you named.** "Put the bar on the left and make it transparent" is about the bar, and "Spotify is annoying, close it" closes Spotify.
 - **Honest answers.** When you ask for more than Makase can look up, such as how old the battery is, it says so and tells you what it knows. For the Wi-Fi password it shows the command that prints it.
+- **More questions.** "What's open", "which workspace am I on", "how many screens are there", "am I recording", and "battery percentage" without a verb. "How do I copy and paste", "how do I switch between windows" and "which key locks the screen" name the key, as it is bound on your computer.
 - **Done sooner.** For the sound, the bar, the dock, the gaps and the corners, Makase says "done" once it sees the change, and no longer waits for the notice Omarchy shows after it. In a list, changes to different parts of the desktop run at the same time.
 - **A second tap on Enter does no harm.** A box that opens an app, a menu or a screenshot keeps the keyboard for 300 ms. Before, the second tap could paste from the clipboard history into the window below.
 - **A list of what did not work, if you want one.** `/misses on` keeps the requests that came to nothing in a file on your computer, at most 200 of them for 30 days. It is off until you turn it on, and it is never sent anywhere. `/misses` shows it and `/misses clear` deletes it.
@@ -47,7 +50,7 @@ Fixed:
 
 What to know before you update:
 
-- Of 600 everyday requests written for this release, 559 got the right plan or the right answer. 1 got a wrong plan without a warning, and it does not run on the first Enter. All 600 were looked at while the release was made, so your own words will do a little worse. When the plan is not what you meant, Esc leaves everything as it is.
+- Of 600 everyday requests written for this release, 560 got the right plan or the right answer. 1 got a wrong plan without a warning, and it does not run on the first Enter. All 600 were looked at while the release was made, so your own words will do a little worse. When the plan is not what you meant, Esc leaves everything as it is.
 - In a virtual machine the plan for an everyday change was there 10 ms after the last key, where 0.6.0 took 30, and 14 ms when the keys came fast, where 0.6.0 took 173. Those are medians of 12 requests. How much sooner a change is done after Enter has not been timed with the box.
 - Screenshots, menus and panels start 0.3 seconds later than in 0.6.1. That is the time in which a second tap on Enter does nothing.
 - "Turn it on" and "turn it off" right after a change need their plan on screen for 0.4 seconds now.

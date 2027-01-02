@@ -14,6 +14,7 @@ mod cache;
 mod cards;
 mod catalog;
 mod clock;
+mod courtesy;
 mod cover;
 mod deed;
 mod desk;
@@ -27,6 +28,7 @@ mod files;
 mod find;
 mod fit;
 mod follow;
+mod gist;
 mod grammar;
 mod guard;
 mod hints;
@@ -40,6 +42,7 @@ mod menu;
 mod misses;
 mod model;
 mod notices;
+mod opening;
 mod outside;
 mod phrase;
 mod pick;
@@ -70,6 +73,7 @@ mod turn;
 mod typing;
 mod window;
 mod wire;
+mod wish;
 
 use action::Action;
 use answer::{understand, By, Doubt, Failed};
@@ -178,12 +182,24 @@ fn main() {
     }
 }
 
+/// The plan for "set the resolution to 1080p" opens the panel of the screen and
+/// no more. So it says that the number is not in it.
+fn left_to_do(request: &str, mut event: serde_json::Value) -> serde_json::Value {
+    let words: Vec<&str> = request.split_whitespace().collect();
+    let number = words.iter().position(|word| word.starts_with(|c: char| c.is_ascii_digit()));
+    if let (Some("panel.screen"), Some(number)) = (event["card"].as_str(), number) {
+        let from = number.saturating_sub(usize::from(number > 0 && words[number - 1].eq_ignore_ascii_case("to")));
+        Doubt::Left(words[from..].join(" ")).write(&mut event);
+    }
+    event
+}
+
 /// The event for a request that needs no model, or `None` when the model
 /// should read it. See `slash`, `fast` and `reader`. A plan is built and saved
 /// as for any other request.
 fn shortcut(request: &str, here: &Here) -> Result<Option<serde_json::Value>, String> {
     match by_words(request, here)? {
-        None => by_card(read_cards(request, here), here),
+        None => Ok(by_card(read_cards(request, here), here)?.map(|event| left_to_do(request, event))),
         event => Ok(event),
     }
 }
@@ -325,9 +341,12 @@ fn told_by_desktop(request: &str, lists: &Lists, sys: &dyn System, paths: &Paths
     let text = match state::asked(request) {
         Asked::Makase => state::ABOUT.to_string(),
         Asked::Key(chord) => state::key_does(&chord, &keys()?),
-        Asked::KeysFor(what) | Asked::HowTo(what) => state::keys_for(&what, &keys()?)?,
+        Asked::KeysFor(what) | Asked::HowTo(what) => {
+            let keys = keys()?;
+            state::known_keys(&what, &keys).or_else(|| state::keys_for(&what, &keys))?
+        }
         // A longer one and a "why" get another answer from the desk.
-        Asked::State if request.split_whitespace().count() <= 10 && !state::asks_why(request) => {
+        Asked::State if !state::is_long(request) && !state::asks_why(request) => {
             let topic = state::topic(request)?;
             state::as_far_as(request, topic, &Desktop { sys, paths, lists }.tells(topic)?)
         }
@@ -467,7 +486,7 @@ fn ask(request: &str, sys: &dyn System) -> Result<(), String> {
     // The model file is never opened for these two.
     let quick = match by_words(request, &here)? {
         Some(event) => Some((event, By::Words)),
-        None => by_card(read_cards(request, &here), &here)?.map(|event| (event, By::Cards)),
+        None => by_card(read_cards(request, &here), &here)?.map(|event| (left_to_do(request, event), By::Cards)),
     };
     if let Some((event, by)) = quick {
         println!("{event}");
@@ -1152,6 +1171,15 @@ mod tests {
             json!({ "event": "question", "kind": "answer", "text": "sesame", "secret": true })
         );
         assert!(!kit.paths.pending("x").parent().unwrap().exists() && !kit.paths.journal().exists());
+    }
+
+    #[test]
+    fn a_number_that_the_panel_does_not_set_is_named() {
+        let plan = json!({ "event": "proposal", "card": "panel.screen", "once": true });
+        assert_eq!(left_to_do("set the resolution to 1080p", plan.clone())["left"], "to 1080p");
+        assert_eq!(left_to_do("change my resolution", plan.clone()), plan);
+        let other = json!({ "event": "proposal", "card": "sound.set" });
+        assert_eq!(left_to_do("volume to 20", other.clone()), other);
     }
 
     #[test]

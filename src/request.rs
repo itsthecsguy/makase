@@ -938,23 +938,40 @@ const MISSPELT: &str = "actvate aditional backgroud backround backrounds bakcgro
 /// Whether this is in no list of words, or only as a wrong spelling.
 pub fn is_no_word(word: &str) -> bool {
     let plain = word.bytes().all(|b| b.is_ascii_lowercase());
-    plain && (MISSPELT.split_whitespace().any(|wrong| wrong == word) || word.len() >= 4 && !known_words().contains_key(word) && !is_real(word))
+    plain && (is_misspelt(word) || word.len() >= 4 && !known_words().contains_key(word) && !is_real(word))
 }
 
 /// Whether one slip makes `word` of `right`. In a short word only two swapped
 /// letters are one, as a letter more or less makes another word of it. The ones
 /// that make no word are in the list above.
 pub fn is_near(word: &str, right: &str) -> bool {
-    let swapped = word.len() == right.len()
-        && (1..word.len()).any(|at| {
-            let mut letters = word.as_bytes().to_vec();
-            letters.swap(at - 1, at);
-            letters == right.as_bytes()
-        });
-    let slips = || distance(word, right);
-    let listed = || right.len() == 4 && MISSPELT.split_whitespace().any(|wrong| wrong == word);
-    let starts_alike = right.as_bytes().first() == word.as_bytes().first();
-    swapped && word != right || starts_alike && ((right.len() >= 5 || listed()) && slips() == 1 || right.len() >= 10 && slips() == 2)
+    // This runs for thousands of pairs while a request is read. Two letters have
+    // up to eight bytes.
+    if word == right || word.len().abs_diff(right.len()) > 8 {
+        return false;
+    }
+    let (typed, meant) = (word.as_bytes(), right.as_bytes());
+    let swapped = || {
+        let at = typed.iter().zip(meant).position(|(one, other)| one != other)?;
+        let is_turned = typed.get(at + 1) == meant.get(at) && typed.get(at) == meant.get(at + 1);
+        Some(is_turned && typed[at + 2..] == meant[at + 2..])
+    };
+    if typed.len() == meant.len() && swapped() == Some(true) {
+        return true;
+    }
+    if typed.first() != meant.first() || right.len() < 4 {
+        return false;
+    }
+    match distance(word, right) {
+        1 => right.len() >= 5 || is_misspelt(word),
+        2 => right.len() >= 10,
+        _ => false,
+    }
+}
+
+fn is_misspelt(word: &str) -> bool {
+    static ALL: OnceLock<HashSet<&str>> = OnceLock::new();
+    ALL.get_or_init(|| MISSPELT.split_whitespace().collect()).contains(word)
 }
 
 /// How many words at the start of a request only call Makase: `hey makase,`.
