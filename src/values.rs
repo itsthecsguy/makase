@@ -30,6 +30,8 @@ const QUESTIONS: &str = "why what whats which how is are am do does did should w
 const WRONG: &str = "wrong off weird weirdly odd funny strange messed broken bad crazy up";
 /// What somebody is about to do, behind "to" or "I want to".
 const DOES: &str = "save read see watch fit work present film record test code write draw edit focus spare keep concentrate stream check compare look";
+const PEOPLE: &str = "baby kid kids child children son daughter wife husband mom mum dad grandma grandpa everyone everybody somebody someone people neighbor neighbors neighbour neighbours \
+    roommate guests family";
 const SIZED: &str = "big bigger large larger huge giant great small smaller tiny little wide";
 
 /// The words of one clause, as `phrase::plain` has them.
@@ -82,6 +84,17 @@ pub fn plainly(request: &str, here: &Here) -> Option<String> {
         .or_else(|| light(&clauses, here))
         .or_else(|| text(&clauses, here))
         .or_else(|| usual_size(&clauses, here))
+        .or_else(|| alone(&clauses))
+}
+
+/// "Quieter please, the baby sleeps": a plain order beside a reason that names
+/// somebody or something of the desktop.
+fn alone(clauses: &[Clause]) -> Option<String> {
+    const STEPS: &str = "louder quieter softer brighter darker dimmer bigger smaller larger wider thicker thinner up down off";
+    const ABOUT: &str = "it volume sound music brightness screen display text letters font gaps borders border cursor pointer";
+    let (told, orders): (Vec<&Clause>, Vec<&Clause>) = clauses.iter().partition(|clause| is_remark(clause) && !any(STEPS, clause));
+    let [order] = orders[..] else { return None };
+    (!told.is_empty() && any(STEPS, order) && only(order, &[STEPS, ABOUT, VERBS])).then(|| order.join(" "))
 }
 
 /// The request in clauses, without what they are for. `None` for a question.
@@ -91,7 +104,10 @@ fn clauses(request: &str) -> Option<Vec<Clause>> {
         return None;
     }
     let mut all: Vec<Clause> = vec![Vec::new()];
-    for typed in request.split_whitespace() {
+    let lower = request.to_lowercase();
+    let leads = ["what i need is ", "what i want is ", "all i need is ", "all i want is "];
+    let lead = leads.iter().find(|lead| lower.starts_with(**lead)).map_or(0, |lead| lead.len());
+    for typed in request.get(lead..)?.split_whitespace() {
         let word = phrase::plain(close_edge(open_edge(typed)));
         // "So small" goes on, and "so the text is sharp" starts anew.
         let goes_on = word == "so" && all.last().is_some_and(|clause| clause.last().is_some_and(|last| has("is are was its looks not", last)));
@@ -104,6 +120,18 @@ fn clauses(request: &str) -> Option<Vec<Clause>> {
         }
         if typed.ends_with([',', '.', '!', ';', ':']) {
             all.push(Vec::new());
+        }
+    }
+    // "I think the resolution is off".
+    for clause in &mut all {
+        if clause.len() > 3 && clause[0] == "i" && has("think guess believe", &clause[1]) {
+            clause.drain(..2);
+        }
+        // "It only runs at 60" and "I can never find it" are about now.
+        for at in (1..clause.len()).rev() {
+            if clause[at - 1] == "only" && clause[at] == "runs" || clause[at - 1] == "can" && clause[at] == "never" {
+                clause.remove(at - usize::from(clause[at] == "runs"));
+            }
         }
     }
     all.retain(|clause| !clause.is_empty());
@@ -122,6 +150,7 @@ fn in_digits(words: Clause) -> Clause {
     let mut out: Clause = Vec::new();
     for word in words {
         let word = crate::slot::number_word(&word).map_or(word, String::from);
+        let word = if word == "zero" { "0".into() } else { word };
         let ten = out.last().and_then(|last| last.parse::<u32>().ok()).filter(|ten| (20..100).contains(ten) && ten % 10 == 0);
         match (ten, word.parse::<u32>()) {
             (Some(ten), Ok(one)) if (1..10).contains(&one) => *out.last_mut().expect("there is a last one") = (ten + one).to_string(),
@@ -149,6 +178,8 @@ fn without_purpose(mut words: Clause) -> Clause {
         writing drawing editing meeting talk class demo video calls testing studying stream window chat code page pages document documents text";
     let is_purpose = |at: &usize| match &words[*at..] {
         [to, does, ..] if to == "to" => has(DOES, does) && !has("want need have like going trying", &words[*at - 1]),
+        // "Two sizes up for the text" is what it is about.
+        [to, rest @ ..] if to == "for" && any("text", rest) && any("size sizes step steps point points", &words) => false,
         [to, rest @ ..] if to == "for" && !rest.is_empty() => rest.iter().take(3).any(|word| has(FOR, word)) && rest.len() < 5,
         // "1080p instead of 1440p". A device behind it is for `output`.
         [instead, of, size] => instead == "instead" && of == "of" && screen::is_size(std::slice::from_ref(size)),
@@ -167,9 +198,20 @@ fn is_remark(clause: &[String]) -> bool {
     if matches!(clause, [.., on, battery] if on == "on" && battery == "battery") && only(&clause[..clause.len() - 1], &[]) {
         return true;
     }
+    // "So the battery lasts".
+    if any("battery", clause) && only(clause, &["battery lasts last longer saves save low empty almost dying drains"]) {
+        return true;
+    }
     // "To 40, no, 50" takes the first one back.
     if clause.iter().any(|word| is_number(word)) || any("no wait actually sorry mean meant rather", clause) {
         return false;
+    }
+    // "I am reading a long page" and "the baby sleeps".
+    let busy = matches!(clause, [i, doing, _, ..] if has("im were", i) && doing.len() > 4 && doing.ends_with("ing") && !has("going trying", doing));
+    let busy = busy || matches!(clause, [i, am, doing, ..] if has("i we", i) && has("am are", am) && doing.len() > 4 && doing.ends_with("ing") && !has("going trying", doing));
+    let somebody = clause.iter().find(|word| !has("the a my our", word)).is_some_and(|word| has(PEOPLE, word));
+    if (busy || somebody) && !any(ORDERS, clause) && !any("want wants need needs please should", clause) {
+        return true;
     }
     let plan = matches!(clause, [who, want, to, ..] if has("i we", who) && has("want need have like am", want) && to == "to");
     if plan && clause.get(3).is_some_and(|does| has(DOES, does)) && !any(ORDERS, &clause[4..]) {
@@ -195,7 +237,7 @@ fn rest_says_why(clauses: &[Clause], about: &dyn Fn(&Clause) -> bool) -> bool {
 /// Which way the picture stands.
 fn turn(clauses: &[Clause]) -> Option<String> {
     const TURNED: &str = "spun sideways upsidedown rotated tilted flipped turned crooked wrongway onside";
-    const ROTATES: &str = "rotate flip unrotate unflip rotating rotation spin tilt";
+    const ROTATES: &str = "rotate flip unrotate unflip rotating rotation spin tilt tip";
     const DEGREES: &str = "90 180 270 0 degrees degree";
     const BACK: &str = "upright landscape normal straight horizontal horizontally usual original default regular level";
     const TELLS: &str = "degrees 90 180 after over is was are its got gets get went goes came looks look just somehow suddenly accidentally mistake now again still all me help ugh itself around whole";
@@ -246,6 +288,7 @@ fn turn(clauses: &[Clause]) -> Option<String> {
             && who
             && only(&clause[at..], &[SCREENS, PICTURE, TURNED, TELLS, "left right stuck portrait vertical mode"])
     };
+    let is_side = |clause: &Clause| any("landscape portrait", clause) && only(clause, &["landscape portrait mode back orientation", VERBS]);
     let is_order = |clause: &Clause| {
         let turns = any(ROTATES, clause) || any(TURNED, clause) || any("upright landscape portrait vertical left right match normal", clause) && !clause.is_empty();
         let known = only(
@@ -258,15 +301,15 @@ fn turn(clauses: &[Clause]) -> Option<String> {
                 TURNED,
                 DEGREES,
                 BACK,
-                "back left right clockwise counterclockwise portrait vertical vertically mode orientation around over again 2 undo match position",
+                "back left right clockwise counterclockwise portrait vertical vertically mode orientation around over again 2 undo match position stand",
             ],
         );
         // "Put it back" and "turn it" are about the screen only behind a remark on it.
-        let about = turns && (on_screen(clause) || any(ROTATES, clause)) || any("it its that this", clause) || any("position", clause) && any("normal", clause) || clause.len() < 3;
-        known && about && (orders(clause) || any("undo", clause) || any(BACK, clause) || any("back left right portrait vertical", clause))
+        let about = turns && (on_screen(clause) || any(ROTATES, clause)) || any("it its that this", clause) || any("position", clause) && any("normal", clause) || clause.len() < 3 || is_side(clause);
+        known && about && (orders(clause) || any("undo", clause) || any(BACK, clause) || any("back left right portrait vertical sideways onside", clause))
     };
     // "The monitor stands upright now" is why the picture has to follow.
-    let stands = |clause: &Clause| any("stands standing mounted stood laid put", clause) && any("i ive we is stands", clause) && !any(ROTATES, clause) && any(SCREENS, clause);
+    let stands = |clause: &Clause| any("stands standing mounted hung stood laid put", clause) && any("i ive we is stands", clause) && !any(ROTATES, clause) && any(SCREENS, clause);
     let complaint = clauses.iter().any(|clause| complains(clause) || stands(clause));
     let (mut told, ends): (Vec<&Clause>, Vec<&Clause>) = clauses.iter().filter(|clause| !complains(clause) && is_order(clause)).partition(|clause| orders(clause));
     // "Flip the picture so it's the right way up" has its end in the second clause.
@@ -275,7 +318,9 @@ fn turn(clauses: &[Clause]) -> Option<String> {
         told = ends;
     }
     let orders = told;
-    let turns = |clause: &&Clause| any(ROTATES, clause) || on_screen(clause) && (any(TURNED, clause) || any("upright landscape portrait vertical position", clause));
+    let turns = |clause: &&Clause| any(ROTATES, clause) || on_screen(clause) && (any(TURNED, clause) || any("upright landscape portrait vertical position", clause))
+        // "Back to landscape" can be nothing else.
+        || is_side(clause);
     if !(complaint || orders.iter().any(turns)) || orders.len() > 1 {
         return None;
     }
@@ -386,7 +431,9 @@ fn size(clauses: &[Clause]) -> Option<String> {
         let is = |(from, to): &(usize, usize)| screen::is_size(&clause[*from..*to]) && !has("the a to at in and", &clause[*from]);
         runs.filter(is).max_by_key(|(from, to)| (to - from, *from))
     };
-    let named = clauses.iter().any(|clause| any(RES, clause) || any("resolution", clause));
+    // "The screen is at 1080p" tells how it is now.
+    let is_now = |clause: &Clause| clauses.len() > 1 && value(clause).is_some() && any("is its runs", clause) && only(clause, &[RES, SCREENS, "only still at stuck runs 1080p 1440p 4k 2k 720p"]);
+    let named = clauses.iter().any(|clause| any(RES, clause) || is_now(clause));
     let mut found: Option<String> = None;
     let mut target: Option<&str> = None;
     for clause in clauses {
@@ -398,8 +445,15 @@ fn size(clauses: &[Clause]) -> Option<String> {
         {
             continue;
         }
+        if is_now(clause) {
+            continue;
+        }
         let mut left = clause.clone();
         let mut here = None;
+        // "One step down".
+        if any("step steps notch notches", &left) {
+            left.retain(|word| !has("1 2 3 step steps notch notches", word));
+        }
         if let Some((from, to)) = value(&left) {
             here = Some(left[from..to].join(" "));
             left.drain(from..to);
@@ -417,7 +471,7 @@ fn size(clauses: &[Clause]) -> Option<String> {
         if is_one {
             left.pop();
         }
-        let about = is_one || here.is_some() || any(RES, clause) || named && (any("it", clause) || any(SEEN, clause));
+        let about = is_one || here.is_some() || named && only(clause, &[OWN, MOST]) && (any(OWN, clause) || any(MOST, clause)) || any(RES, clause) || named && (any("it", clause) || any(SEEN, clause));
         if !about {
             if is_remark(clause) {
                 continue;
@@ -435,7 +489,7 @@ fn size(clauses: &[Clause]) -> Option<String> {
                 OTHER,
                 SEEN,
                 WRONG,
-                "back can handle has size pixels hertz hz refresh rate everything picture again got enough",
+                "back can handle has size pixels hertz hz refresh rate everything picture again got enough text letters",
             ],
         ) {
             return None;
@@ -472,12 +526,12 @@ fn rate(clauses: &[Clause]) -> Option<String> {
     const OTHER: &str = "raise increase higher lower reduce decrease drop bump change faster slower different another up down adjust low high fast too";
     const SEEN: &str = "choppy laggy stutters stuttering jerky flickers flickering flicker smooth smoother smoothest";
     let all = clauses.concat();
-    let has_rate = any("refresh hz hertz fps", &all) || any("rate", &all) && any(SCREENS, &all);
+    let has_rate = any("refresh hz hertz fps", &all) || any("rate", &all) && any(SCREENS, &all) || any("stuck runs", &all) && any(SCREENS, &all) && all.iter().any(|word| is_number(word));
     if !has_rate {
         return None;
     }
     let about =
-        |clause: &Clause| any("refresh rate hz hertz fps", clause) || any("it", clause) && any(VERBS, clause) || any(SCREENS, clause) && clause.iter().any(|word| is_number(word));
+        |clause: &Clause| any("refresh rate hz hertz fps", clause) || any("it", clause) && any(VERBS, clause) || (any(SCREENS, clause) || any("stuck use", clause)) && clause.iter().any(|word| is_number(word));
     let known = |clause: &Clause| {
         clause.iter().all(|word| is_number(word))
             || only(
@@ -489,7 +543,7 @@ fn rate(clauses: &[Clause]) -> Option<String> {
                     OTHER,
                     SEEN,
                     WRONG,
-                    "refresh rate hz hertz fps possible can handle supports mode back again stuck enough battery as goes",
+                    "refresh rate hz hertz fps possible can handle supports mode back again stuck enough battery as goes does runs only bought got",
                 ],
             )
     };
@@ -497,10 +551,16 @@ fn rate(clauses: &[Clause]) -> Option<String> {
     if !clauses.iter().all(|clause| about(clause) && known(clause) || seen(clause) || is_remark(clause)) {
         return None;
     }
-    let orders: Clause = clauses.iter().filter(|clause| about(clause)).flat_map(|clause| clause.iter().cloned()).collect();
+    // "My screen only runs at 60, set it to 144", "144 hz is too much, use 60".
+    let counts = |clause: &Clause| clause.iter().any(|word| is_number(word));
+    let is_now = |clause: &Clause| counts(clause) && (any("runs stuck", clause) || any("is its", clause) && any("too at only", clause)) && !any(VERBS, clause);
+    let next = clauses.iter().any(|clause| counts(clause) && !is_now(clause));
+    let orders: Clause = clauses.iter().filter(|clause| about(clause) && !(next && is_now(clause))).flat_map(|clause| clause.iter().cloned()).collect();
     let mut numbers: Vec<(usize, &String)> = orders.iter().enumerate().filter(|(_, word)| is_number(word)).collect();
     // "From 60 to 75", and "it is stuck at 60".
     numbers.retain(|(at, _)| *at == 0 || orders[at - 1] != "from" && !any("stuck", &orders[at.saturating_sub(2)..*at]));
+    // "I bought a 240 hz monitor, make it run at 240".
+    numbers.dedup_by(|(_, one), (_, other)| one == other);
     match numbers[..] {
         [(_, one)] => Some(format!("set the refresh rate to {one}")),
         [] if any(MOST, &orders) || find(&orders, &["as", "high", "as"]).is_some() || find(&orders, &["as", "fast", "as"]).is_some() => Some("set the refresh rate to max".into()),
@@ -537,11 +597,11 @@ fn cursor(clauses: &[Clause]) -> Option<String> {
     const MAY: &str = "mouse size keep keeps cant cannot barely hardly never pixels pixel px back reset restore again always up down where again got";
     let clauses: Vec<Clause> = clauses.iter().cloned().map(|clause| without_from(&without_place(clause))).collect();
     let all = clauses.concat();
-    let named = any(ARROW, &all) || any("mouse", &all) && any("bigger larger huge big tiny small smaller", &all) && !any("size pixels", &all);
+    let named = any(ARROW, &all) || any("mouse", &all) && (any("bigger larger huge big tiny small smaller", &all) || any("find lose losing", &all)) && !any("size pixels", &all);
     if !named || any("not", &all) {
         return None;
     }
-    let about = |clause: &Clause| any(ARROW, clause) || any("mouse it", clause);
+    let about = |clause: &Clause| any(ARROW, clause) || any("mouse it", clause) || any(USUAL, clause) && only(clause, &[USUAL, "back size again reset"]);
     let known = |clause: &Clause| {
         clause
             .iter()
@@ -684,7 +744,9 @@ fn output(clauses: &[Clause]) -> Option<String> {
     match wanted[..] {
         [one] => {
             let moves = all.iter().any(|other| other.words != one.words)
-                || any("keep again should back switch move change everything route send transfer put use set play fix", &words) && !any("nothing no connected plugged", &words);
+                || any("keep again should back switch move change everything route send transfer put use set play fix wrong", &words) && !any("nothing no connected plugged", &words)
+                // "My headset is plugged in but I hear nothing".
+                || any("connected plugged", &words) && any("nothing", &words);
             let fits = moves && !all.iter().any(|other| other.now && other.words == one.words);
             fits.then(|| format!("play the sound on the {}", one.words.replace("builtin", "built-in")))
         }
@@ -715,6 +777,20 @@ fn light(clauses: &[Clause], here: &Here) -> Option<String> {
     const LIGHT: &str = "brightness brighter darker dimmer dim brighten darken";
     const LOUD: &str = "volume sound";
     const MAY: &str = "up down by percent more less higher lower raise increase decrease reduce drop bump boost of level quarter quarters third thirds halfway";
+    // "Too bright, go down to 40" and "quieter please, 15" have the number apart.
+    let feels = |clause: &Clause, list: &str| any(list, clause) && only(clause, &[list, SCREENS, "not too out outside screen so again still"]) && !any("dont no", clause);
+    if let [feel, next] = clauses {
+        let to: Vec<&String> = next.iter().filter(|word| is_number(word)).collect();
+        let rest: Clause = next.iter().filter(|word| !is_number(word)).cloned().collect();
+        let thing = match () {
+            _ if feels(feel, "bright brighter dark darker dim dimmer") => Some("brightness"),
+            _ if feels(feel, "loud louder quiet quieter soft softer") => Some("volume"),
+            _ => None,
+        };
+        if let (Some(thing), [to], true) = (thing, &to[..], only(&rest, &[VERBS, "down up percent"]) && !any("by", next) && !(any("up down", next) && !any("to", next))) {
+            return Some(format!("set the {thing} to {}%", to.trim_end_matches('%')));
+        }
+    }
     let is_about = |clause: &Clause| any(LIGHT, clause) || any(LOUD, clause);
     let orders: Vec<&Clause> = clauses.iter().filter(|clause| is_about(clause)).collect();
     let [order] = orders[..] else { return None };
@@ -773,10 +849,14 @@ fn light(clauses: &[Clause], here: &Here) -> Option<String> {
 /// The size of all the letters, by so many sizes or to how it was.
 fn text(clauses: &[Clause], here: &Here) -> Option<String> {
     const TEXT: &str = "text font fonts letters writing textsize fontsize";
-    const UP: &str = "bigger larger up increase raise enlarge grow";
+    const UP: &str = "bigger larger up increase raise enlarge grow bump boost";
     const DOWN: &str = "smaller down decrease reduce lower shrink";
     let orders: Vec<&Clause> = clauses.iter().filter(|clause| any(TEXT, clause)).collect();
     let [order] = orders[..] else { return None };
+    const USUAL: &str = "usual normal default original regular standard";
+    if (any(USUAL, order) || any("reset", order)) && only(order, &[TEXT, USUAL, VERBS, "back size reset again"]) && rest_says_why(clauses, &|clause| any(TEXT, clause)) {
+        return Some("text size back to normal".into());
+    }
     let numbers: Vec<i64> = order.iter().filter_map(|word| word.parse().ok()).collect();
     let rest: Clause = order.iter().filter(|word| !is_number(word)).cloned().collect();
     let [by @ 1..=6] = numbers[..] else { return None };
@@ -882,6 +962,13 @@ mod tests {
             ("dont rotate the screen", "none"),
             ("turn the screen back on", "none"),
             ("turn the volume back to normal", "none"),
+            ("back to landscape", "rotate the screen upright"),
+            ("i hung the monitor vertically, rotate the screen to portrait", "rotate the screen sideways"),
+            ("tip the picture to the left", "rotate the screen left"),
+            ("make the display stand on its side", "rotate the screen sideways"),
+            ("screen sideways please, i am reading a long page", "rotate the screen sideways"),
+            ("turn the page to landscape", "none"),
+            ("print it in landscape", "none"),
         ]);
     }
 
@@ -912,13 +999,23 @@ mod tests {
             ("make it 1440p again", "set the resolution to 1440p"),
             ("i want the smoothest picture, highest refresh rate", "set the refresh rate to max"),
             ("60hz is enough on battery", "set the refresh rate to 60"),
-            ("put this screen at 144 please, its stuck at 60", "none"),
+            ("put this screen at 144 please, its stuck at 60", "set the refresh rate to 144"),
             ("change refresh rate from 60 to 75", "set the refresh rate to 75"),
             ("put the display on 60hz to save battery", "set the refresh rate to 60"),
             ("screen feels choppy, raise the refresh rate", "change the refresh rate"),
             ("the refresh rate is too low, make it as high as possible", "set the refresh rate to max"),
             ("set the frame rate of the recording to 30", "none"),
             ("refresh the page", "none"),
+            ("what i need is 1080p on this screen", "set the resolution to 1080p"),
+            ("screen resolution one step down", "change the resolution"),
+            ("text is blurry, i think the resolution is off", "set the resolution to native"),
+            ("the screen is at 1080p, i want native", "set the resolution to native"),
+            ("my monitor does 144 hz, use it", "set the refresh rate to 144"),
+            ("my screen only runs at 60, set it to 144", "set the refresh rate to 144"),
+            ("144 hz is too much, use 60", "set the refresh rate to 60"),
+            ("i bought a 240hz monitor, make it run at 240", "set the refresh rate to 240"),
+            ("lower refresh rate so the battery lasts", "change the refresh rate"),
+            ("only 20 minutes on this screen", "none"),
         ]);
     }
 
@@ -983,6 +1080,12 @@ mod tests {
             ("headphones to 30", "none"),
             ("put the movie on the tv", "none"),
             ("why does the sound come from the laptop", "none"),
+            ("the cursor is enormous, back to normal", "set the cursor size to 24"),
+            ("i can never find my mouse", "make the cursor bigger"),
+            ("find my mouse driver", "none"),
+            ("the sound goes to the wrong device, i want the headphones", "play the sound on the headphones"),
+            ("my headset is plugged in but i hear nothing", "play the sound on the headset"),
+            ("i want the headphones louder", "none"),
         ]);
     }
 
@@ -1035,6 +1138,18 @@ mod tests {
             ("zoom in on the page", "none"),
             ("volume up 5 and brightness 20", "none"),
             ("make the photo its normal size", "none"),
+            ("its too bright, go down to 40", "set the brightness to 40%"),
+            ("not so bright, 30 percent", "set the brightness to 30%"),
+            ("quieter please, 15", "set the volume to 15%"),
+            ("louder, 80 percent", "set the volume to 80%"),
+            ("louder, by 10", "none"),
+            ("too loud, turn it down 10", "none"),
+            ("set brightness to zero", "set the brightness to 0%"),
+            ("text back to its usual size", "text size back to normal"),
+            ("quieter please, the baby sleeps", "quieter please"),
+            ("turn it down, the baby sleeps", "turn it down"),
+            ("the baby sleeps", "none"),
+            ("turn it down, no, up", "none"),
         ]);
     }
 }

@@ -28,6 +28,7 @@ pub const CARDS: &[Card] = &[
     // The size is one for all. Who names the terminal reads that here.
     reads("text.bigger_all", "Make the text bigger everywhere", "The text is bigger everywhere.", How::Look(Pick::TextBigger), Way::Up, &["text"]),
     reads("text.smaller_all", "Make the text smaller everywhere", "The text is smaller everywhere.", How::Look(Pick::TextSmaller), Way::Down, &["text"]),
+    card("text.usual", "Put the text back to its usual size", "The text has its usual size.", How::Cmd("display text size reset"), Way::Back, &["text"]),
     Card { at_most: Enter::Twice, ..card("size.usual", "Put the size of things back", "The size is back.", How::Look(Pick::UsualSize), Way::Back, &["text", "screen"]) },
     Card { at_most: Enter::Twice, ..card("scale.usual", "Put the scale of the screen back", "The scale is back.", How::Look(Pick::UsualScale), Way::Back, &["screen"]) },
 ];

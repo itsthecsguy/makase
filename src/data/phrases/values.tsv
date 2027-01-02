@@ -131,6 +131,10 @@ screen.extend	say	extend <my> [screen|display|desktop] [to|on|onto] <my> <beamer
 screen.extend	say	[stop|turn off|end|disable] [mirroring|screen mirroring]
 screen.extend	say	[stop mirroring|unmirror] <my> [screen|screens|display|displays]
 screen.extend	may	use <my> <beamer> as [a second|an extra|a separate] [screen|desktop|monitor|display]
+screen.mirror	may	[show|put|display] <my> [screen|display|desktop|laptop|laptop screen] on <my> <beamer> (too|as well|also)
+screen.mirror	may	(show|put) the same (thing|picture|image) on <my> <beamer> and (on) <my> [laptop|laptop screen|computer|main screen]
+screen.mirror	may	(show|put) the same (thing|picture|image) on <my> [laptop|laptop screen|computer|main screen] and (on) <my> <beamer>
+screen.extend	say	stop showing the same (thing|picture|image) on [both|all|both my|all my] [screens|monitors|displays]
 
 # The size of the letters. There is one for all of them, so who asks for the
 # terminal reads "everywhere".
@@ -156,6 +160,9 @@ text.smaller_all	say	<my> <area> <letters> (<bit>) smaller
 text.smaller_all	say	smaller <letters> in <my> <area>
 text.smaller_all	say	smaller <area> <letters>
 text.smaller_all	say	<make> <my> <area> <letters> (<bit>) smaller
+text.usual	say	<my> [text size|font size] back to [normal|the usual|the default]
+text.usual	say	reset <my> [text size|font size]
+text.usual	say	(put|set|bring) <my> [text|font|letters] back to [the usual|the normal|its usual|its normal|normal] size
 
 # Back to how big things were
 size.usual	say	[put|set|bring] (everything|the size of things|the screen) back to [the usual|the normal|its usual|its normal|normal|the original] [size|scale]

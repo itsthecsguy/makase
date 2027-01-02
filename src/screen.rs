@@ -312,7 +312,7 @@ fn with_rate(text: &str) -> Option<(&str, f64)> {
 const UNITS: &[&str] = &["hertz", "hz", "fps"];
 
 fn a_rate(text: &str) -> Option<f64> {
-    number(text).filter(|rate| (10.0..1000.0).contains(rate))
+    number(text).filter(|rate| (10.0..=1000.0).contains(rate))
 }
 
 /// The first of these that `text` starts with, taken off.

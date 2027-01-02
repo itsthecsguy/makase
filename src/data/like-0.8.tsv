@@ -249,3 +249,11 @@ scale.usual	undo the scaling
 scale.usual	default zoom of the display
 scale.usual	zoom back out to normal
 scale.usual	the old scaling factor
+text.usual	letters as they were
+text.usual	usual text size
+text.usual	reset the font size
+text.usual	text back to normal
+text.usual	normal letters again
+text.usual	default size for the text
+text.usual	the font as big as it was
+text.usual	undo the big letters
