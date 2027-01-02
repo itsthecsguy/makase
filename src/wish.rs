@@ -129,6 +129,29 @@ const TOGETHER: &[(&str, &str)] = &[
     ("come back", "back"),
     ("came back", "back"),
     ("every kind of", ""),
+    ("night light", "nightlight"),
+    ("night shift", "nightlight"),
+    // What people say who learn the language.
+    ("more big", "bigger"),
+    ("more large", "bigger"),
+    ("more small", "smaller"),
+    ("more low", "lower"),
+    ("more high", "higher"),
+    ("more loud", "louder"),
+    ("more quiet", "quieter"),
+    ("more dark", "darker"),
+    ("more bright", "brighter"),
+    ("more clear", "brighter"),
+    ("more warm", "warmer"),
+    ("more wide", "wider"),
+    ("more thick", "thicker"),
+    ("more thin", "thinner"),
+    ("more round", "rounder"),
+    ("as possible", "entirely"),
+    ("as it goes", "entirely"),
+    ("as it gets", "entirely"),
+    ("as it can", "entirely"),
+    ("as you can", "entirely"),
     ("theme that is", "theme"),
     ("theme thats", "theme"),
 ];
@@ -140,7 +163,12 @@ const OTHER_WAY: &[(&str, &str)] = &[
     ("light", "darker"),
     ("harsh", "darker"),
     ("strong", "darker"),
-    ("high", "darker"),
+    ("high", "lower"),
+    ("low", "higher"),
+    ("loud", "quieter"),
+    ("noisy", "quieter"),
+    ("quiet", "louder"),
+    ("faint", "louder"),
     ("dark", "brighter"),
     ("dim", "brighter"),
     ("big", "smaller"),
@@ -196,6 +224,12 @@ const SPACE: &str = "space spaces spacing room padding margin margins gap gaps";
 const BETWEEN: &str = "between around empty extra wasted";
 const CLEAR: &str = "transparent seethrough translucent transparency";
 const SOLID: &str = "solid opaque";
+
+const SOUND: &str = "volume sound audio speakers headphones";
+const LOUDER: &str = "louder higher up raise increase boost crank pump";
+const QUIETER: &str = "quieter lower down decrease reduce softer less";
+const MIC: &str = "microphone mic";
+const MUSIC: &str = "music song track";
 
 /// A card, and what a wish for it has: a word of each list in the first part.
 /// It may have any of the words in the second part too.
@@ -271,6 +305,25 @@ const RULES: &[Rule] = &[
     rule("bar.show", &[&["bar topbar taskbar waybar"], &[ON]], &["visible"]),
     rule("dock.hide", &[&["dock"], &[OFF]], &[PLACES, "itself automatically auto"]),
     rule("dock.show", &[&["dock"], &[ON]], &["visible always"]),
+    rule("sound.up", &[&[SOUND, MUSIC], &[LOUDER]], &["more"]),
+    rule("sound.up", &[&["volume sound"], &["more"]], &[]),
+    rule("sound.down", &[&[SOUND, MUSIC], &[QUIETER]], &[]),
+    rule("sound.set=100", &[&["loud loudest louder"], &["entirely"]], &[SOUND, MUSIC]),
+    rule("sound.set=100", &[&["volume sound"], &["max maximum highest loudest"]], &["level"]),
+    rule("sound.mute", &[&["sound audio speakers"], &["off mute silence silent without no away"]], &["take"]),
+    rule("sound.unmute", &[&["mute"], &["off remove quit stop end undo lift without no cancel leave"]], &[SOUND, "take"]),
+    rule("mic.mute", &[&[MIC], &["off mute silence silent"]], &[]),
+    rule("mic.unmute", &[&[MIC], &["on unmute"]], &["back"]),
+    rule("media.pause", &[&["music song playback"], &["pause stop halt"]], &["playing"]),
+    rule("media.next", &[&["song track"], &["next skip following"]], &[]),
+    rule("media.prev", &[&["song track"], &["previous before earlier last"]], &["again back play"]),
+    rule("power.fast", &[&["performance speed"], &["max maximum full high highest top"]], &["mode profile power"]),
+    rule("power.save", &[&["battery power energy"], &["save saver saving preserve spare"]], &["mode profile"]),
+    rule("power.balanced", &[&["balanced"], &["power mode profile performance"]], &[]),
+    rule("awake.on", &[&[SCREEN], &["keeps"], &["black dark blank asleep dimming sleeping locking off"]], &["going turning falling after few minutes stop itself"]),
+    rule("record.start", &[&["record recording filming film"], &[SCREEN]], &["video sound audio voice start"]),
+    rule("record.start", &[&["video movie"], &["of"], &[SCREEN]], &["sound audio voice start record film"]),
+    rule("dictation", &[&["voice"], &["type write typing writing"]], &["words text"]),
     rule("quiet.on", &[&[ALERTS], &[QUIET]], &["moment while see any showing sending giving"]),
     rule("quiet.off", &[&[ALERTS], &["on back resume allow unmute enable unblock"]], &["through in"]),
     rule("shot.any", &[&["screenshot screengrab"]], &["take grab snap"]),
