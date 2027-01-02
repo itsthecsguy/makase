@@ -2,15 +2,17 @@
 # src/phrase.rs says how to write one. The lists in shared.tsv are there as well.
 # This window, and no other one. It takes the place of the shared list.
 far	list	(way|a bit|much|far|so|a little)
-hung	list	(completely|totally|just|still|really|fully) [frozen|froze|freezing|stuck|hung|hanging|unresponsive|not responding|not reacting|not answering|locked up|jammed|dead|not doing anything]
+hung	list	(completely|totally|just|still|really|fully) [frozen|froze|freezing|stuck|hung|hanging|unresponsive|not responding|not reacting|not answering|locked up|jammed|dead|blocked|not doing anything]
 thing	list	[window|app|program|application|thing|one]
 seen	list	[see-through|transparent|translucent]
 window	list	(this|the|my|that) (current|active|focused) [window|app|program|application]
 it	list	[this|it|that|this one|that one]
 full	list	[full-screen|full screen mode|fullscreen mode]
-move	list	[move|send|put|throw|take|shift|bring|drop|toss|chuck|shove|fling|push|kick|place|transfer|relocate|get|stick|slide|drag|pop|bump|dump|sling|yeet|carry|haul|migrate]
-workspace	list	[workspace|desktop|virtual desktop|space]
-go	list	[go|switch|jump|change|take me|bring me|return|return me|hop|flip|head|swap|move me|get me|put me|skip]
+move	list	[move|send|put|throw|take|shift|bring|drop|toss|chuck|shove|fling|push|kick|place|transfer|relocate|get|stick|slide|drag|pop|bump|dump|sling|yeet|carry|haul|migrate|pass|change|switch]
+workspace	list	[workspace|desktop|virtual desktop|space|desk]
+# "Back" and "return" lead to where the person was before.
+ahead	list	[go|switch|jump|change|take me|bring me|hop|flip|head|swap|move me|get me|put me|skip|pass]
+go	list	[go|pass|switch|jump|change|take me|bring me|return|return me|hop|flip|head|swap|move me|get me|put me|skip]
 other	list	[other|next] [screen|display|monitor]
 # One certain screen. It is the other one, unless this is it already.
 staying	list	[but keep me here|but keep me on this one|and keep me here|and leave me here|but i want to stay here|but i'll stay here|and don't follow|but don't follow|but don't follow it|but don't take me there|but don't switch|don't follow|don't follow it|without me|quietly|silently|but stay here|and stay here|but leave me here|but i stay here|while i stay here|without following|without going there|without going along|without following it|without switching|without taking me there|in the background]
@@ -41,7 +43,8 @@ window.close	say	[close|quit|exit] the [window|app|program] (i'm|i am) [in|using
 window.close	may	[close|quit|exit] out of [<window>|<it>]
 window.close	may	[get rid of|be gone|lose] [this window|this app|this program|this thing]
 window.close	may	[close|shut] [<it>|<window>] up
-window.close	may	i don't [want|need] [<it>|<window>] (open) (anymore|any more)
+window.close	may	i don't [want|need] [this|this one|<window>] (open) (anymore|any more)
+window.close	may	i don't [want|need] [it|that|that one] (open) [anymore|any more]
 window.close	say	make <window> go away for good
 window.close	may	i no longer [need|want] <window>
 window.kill	say	[kill|force quit|force close|force kill|force stop] <window>
@@ -450,10 +453,10 @@ ws.next	may	[the workspace to the right|one over to the right]
 ws.next	say	<go> [one|a] <workspace> [forward|ahead|over|up|right]
 ws.next	say	[go|move|switch] (on|over) to the [next|following] <workspace>
 ws.next	may	[next desktop|workspace right|desktop right|next one over]
-ws.prev	say	<go> (back|over) to the previous <workspace>
+ws.prev	say	<ahead> (over) to the previous <workspace>
 ws.prev	say	[show|show me] the previous <workspace>
 ws.prev	may	previous <workspace>
-ws.prev	may	move (back|over) to the previous <workspace>
+ws.prev	may	move (over) to the previous <workspace>
 ws.prev	may	one <workspace> [back|to the left]
 ws.prev	may	<go> one <workspace> [back|to the left]
 ws.prev	say	<go> (over) to the <workspace> [to|on] the left
@@ -461,9 +464,12 @@ ws.prev	say	<go> back [a|one] <workspace>
 ws.prev	say	<go> to the <workspace> before this (one)
 ws.prev	may	[the workspace to the left|one over to the left]
 ws.prev	say	<go> [one|a] <workspace> [back|down|left]
-ws.prev	say	[go|move|switch] (back|over) to the [previous|prior] <workspace>
+ws.prev	say	[go|move|switch] (over) to the [previous|prior] <workspace>
 ws.prev	may	[workspace left|desktop left|previous desktop]
-ws.last	say	<go> back to the last <workspace>
+ws.last	say	<go> back to (the|my) last <workspace>
+ws.last	say	[<go>|move] back to (the|my) [previous|prior|former] <workspace>
+ws.last	say	[return|return me] to (the|my) [previous|prior|former|last] <workspace>
+ws.last	may	back to (the|my) [previous|prior|former] <workspace>
 ws.last	say	<go> (back) to the <workspace> [i was on|i was on before|i came from|from before]
 ws.last	say	<go> (back) to my last <workspace>
 ws.last	may	last <workspace>
@@ -959,3 +965,51 @@ window.list	may	(show|show me|list|see|let me see|give me|tell me) [all my open 
 window.list	may	[which|what] [windows|apps|programs] [do i have open|are open|have i got open|are open here] (right now|at the moment|currently|now)
 window.last	may	alt tab (me) (back) (to the) [last|previous|other] [app|window|one]
 window.pin	may	[keep|put|stick|pin|hold] <w> [on top of|above|over] [all the rest|the rest|all of the others|all the other windows|all the others|all other windows|all windows]
+
+# One more round, for people who learn English and for haste.
+window.full	may	[make|put] (the) window full
+window.full	may	all (the) screen
+window.full	may	[show me|let me see|i want to see] <w> in [full|full size]
+window.unfull	may	[get me out of|get out of|exit|leave|quit|exit from] (this|the) [big|huge|giant] [mode|screen|view]
+window.unfull	may	<window> [takes|is taking|takes up|is taking up|covers|is covering|fills|is filling] (up) (all) the (whole|entire|full) screen
+window.max	may	[show|show me|see|i want to see|let me see|leave] (only|just) <window>
+window.max	may	[only|just] [show|show me|leave] <window>
+window.max	may	hide [everything|all] else
+window.min	may	[get|take] <w> [off|from] (of) (my|the) screen
+window.restore	may	[bring|get|put|pull] <window> back [on|onto|in|into|to] (the|my) [screen|view]
+window.restore	may	[bring back|get back|restore|recover|find|open|show|show me|give me back] the [window|app|one] (that|which) (i) (have|just) [hide|hid|hidden|minimize|minimise|minimized|minimised]
+window.restore	may	recover (the|my) (minimized|minimised|hidden) window
+window.restore	may	(i) (just) [hid|minimized|minimised|lost] [a|my|the|that] window (and|now|so) [how do i get it back|how can i get it back|how to get it back|how do i bring it back]
+window.close	may	finish <window>
+window.pin	say	[keep|leave|make|have|show|i want|i need] [the|this|my|that] [video|movie|film|clip|call|player|picture] (window|player) (always) [visible|in view|in sight|where i can see it]
+window.pin	may	[don't|do not|never] let [anything|other windows|another window|others|the others|the other windows] [cover|hide|go over|be over] <w>
+window.pin	may	always [visible|in front]
+window.center	may	<window> is (half|partly|partially) [off|outside|out of] (of) (the|my) screen
+window.glass	may	transparent window
+window.glass	may	i want (that) <w> is <seen>
+window.solid	may	<w> not <seen>
+window.solid	may	<w> is (so|a bit|still|all) <seen>
+window.solid	may	i can see (the wallpaper|the background|my wallpaper|what's behind|things behind|behind) through <window>
+window.even	may	half (of) (the|my) screen (each|for each window|per window)
+window.even	may	[each|every] window half (of) (the|my) (screen)
+window.even	may	(put|make|give|show) <w> [on|in|to|at|only|just] half (of) (the|my) screen
+window.to_screen	may	change <window> of [screen|display|monitor]
+ws.which	may	(on|in) [which|what] <workspace> [i am|i'm|am i|are we] (on|in) (right now|now|at the moment)
+ws.what	may	is there [anything|something] (open) [on|in] <workspace> (number) {n}
+ws.next	may	[change|switch] (the|my) [workspace|workspaces|desktop|desktops]
+ws.next	may	[change|switch|go] to [the other|another|other] [workspace|desktop]
+ws.empty	may	<go> to (a|the|some) one (that is|that's|which is) [empty|free|unused|clean]
+ws.empty	may	[hide|minimize|minimise] all
+window.next	may	[change|switch] (the|my) [app|application|program]
+window.next	may	<go> to [other|another] [app|window|application|program]
+window.list	may	[what|which] [windows|apps|programs] do i have
+window.list	may	[list|show|show me|tell me|see] [what is open|all that is open|what i have open]
+window.list	may	(where are|where did|i can't see|i can't find|i lost|i've lost) (all) my [windows|apps] (go)
+window.list	may	all my windows (are|have) [gone|disappeared|vanished]
+window.list	may	where did [everything|all my windows|my windows|all the windows] go
+app.here	may	[bring|pull|move|get|grab|fetch|take|drag] <my> {app} <win> (over|back) from (the|my) [other|last|next|previous|second] [<workspace>|<screen>]
+focus.app	may	(on|in) [which|what] <workspace> is <my> {app} <win> (on|in|open)
+focus.app	may	[take|bring|get] me (over) to <my> {app} <win>
+# The screen has a name, and the scale is for the one in use.
+scale.up	may	everything [is|looks|seems] <far> (so|too|very|really|super) [small|tiny|little] on [the|my|this] (new|big|other|external|second|large|4k) <screen>
+scale.down	may	everything [is|looks|seems] <far> (so|too|very|really|super) [big|large|huge] on [the|my|this] (new|small|other|external|second|little) <screen>

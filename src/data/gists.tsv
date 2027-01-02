@@ -8,11 +8,11 @@
 plain	list	i|im|id|ive|ill|we|you|me|my|us|the|a|an|to|of|for|on|in|into|onto|at|so|is|its|be|been|want|wanted|need|needs|would|like|love|prefer|rather|can|could|should|might|please|just|really|now|make|have|has|get|got|put|let|lets|do|go|goes|going|here|there|some|up|over|sure|think|maybe|then|thanks|gonna|wanna|quickly|quick|real|right now|right away|able|see|em|them|also|too|one
 this	list	this|it|that|window|app|program|application|thing|current|active
 asks	list	is|are|was|were|does|did|do|has|what|whats|which|why|how|when|who|whose|if|once|after|before|every|should|am
-move	list	move|send|throw|take|shift|bring|drop|toss|chuck|shove|fling|push|kick|place|transfer|slide|drag|pop|stick|show|display|away|across|off|out|back|park|leave|keep|moved|sent|live|belongs|sit|with
-go	list	switch|scroll|slide|swipe|step|jump|take|bring|change|hop|focus|look|back|move|flip|swap|return|land|head|type|work|use|click|select|and
+move	list	move|send|throw|take|shift|bring|drop|toss|chuck|shove|fling|push|kick|place|transfer|slide|drag|pop|stick|show|display|away|across|off|out|back|park|leave|keep|moved|sent|live|belongs|sit|with|pass|change|switch|carry|along
+go	list	switch|scroll|slide|swipe|step|jump|take|bring|change|hop|focus|look|back|move|flip|swap|return|land|head|type|work|use|click|select|and|pass
 screen	list	screen|display|monitor|tv|telly|projector|screens|displays|monitors
 which	list	other|second|2nd|external|secondary|extra|big|large|small|laptop|laptops|internal|builtin|next|another|different|left|right|hand|lefthand|righthand|tv|telly|projector|hdmi
-space	list	workspace|desktop|space|virtual desktop
+space	list	workspace|desktop|space|virtual desktop|desk
 full	list	full screen|fullscreen|full screened|fullscreened
 bit	list	bit|little|lot|much|slightly|way|even|more|by|tad|touch|again|somewhat|far|pixels
 windows	list	windows|apps|both|two|these|those|they|theyre|each|together|all
@@ -27,6 +27,7 @@ window.to_prev	-	one	<space>; previous|prior|left|before	<move>|over|one
 window.to_empty	-	one	<space>; empty|new|own|free|fresh|clean|another|different|separate|blank|unused|by itself|to itself|alone	<move>|alone|itself|open|create
 ws.next	-	none	<space>; next|right|following|forward	<go>|one
 ws.prev	-	none	<space>; previous|left|prior|backward|backwards	<go>|one
+ws.last	-	none	<space>; previous|prior|former; back|return|returning	<go>|<again>
 ws.last	-	none	<space>; last|before|was|came|ago|just left	<go>|<again>|from|used|using
 ws.empty	-	none	<space>; empty|new|free|fresh|blank|unused	<go>|open|create|give|find|start|brand|one|whatever|any|that
 ws.empty	-	none	everything|all windows|all my windows|all the windows|all of it; hide|minimize|minimise|away|out of the way|out of my way	<again>|screen|sec|on|off|from|get
@@ -47,6 +48,8 @@ window.narrower	-	any	narrower|slim|slimmer|skinnier|too wide|thinner|half as wi
 window.taller	-	any	taller|too short|more height|less short|twice as tall|twice as high|double the height	<bit>|give|stretch|window
 window.shorter	-	one	shorter|too tall|less height|less tall|half as tall|half as high|half the height	<bit>|give|window|down
 window.bigger	app.bigger	one	bigger|larger|enlarge|grow|more space|more room|too small|too tiny|expand|too cramped	<bit>|give|size|screen|resize|size|fix|tiny|small|too
+window.bigger	app.bigger	one	increase|augment|raise; window|app|program	<bit>|size|of
+window.smaller	app.smaller	one	reduce|decrease|diminish; window|app|program	<bit>|size|of|down
 window.smaller	app.smaller	one	smaller|shrink|less space|less room|too big|too large|too huge	<bit>|give|down|size|screen|take|takes|less|resize|size|big|too
 window.smaller	app.smaller	one	small|tiny; make|want|turn|get|resize|keep	<bit>|window|size|down
 window.bigger	app.bigger	one	small|tiny|cramped; is|looks|feels|seems|gets|got	<bit>|too|so|fix|make|bigger|larger|window
@@ -54,16 +57,17 @@ window.narrower	-	one	width; shrink|reduce|decrease|lower|less|smaller|halve|cut
 window.wider	-	one	width; grow|increase|raise|extend|expand|bigger|double|add|larger	<bit>|window|size
 window.shorter	-	one	height; shrink|reduce|decrease|lower|less|smaller|halve|cut	<bit>|down|window|in
 window.taller	-	one	height; grow|increase|raise|extend|expand|bigger|double|add|larger	<bit>|window|size
-window.pin	app.pin	one	on top|always show|always visible|above|in front|visible|in view|over everything|in sight|in the foreground; keep|keeps|always|stay|stays|stick|pin|pinned|hold|should|leave|float|permanently	make|rest|other|others|windows|everything|else|all|times|time|while|work|ones|anything
+window.pin	app.pin	one	on top|always show|always visible|above|in front|visible|in view|over everything|over the others|over the other|over all|over other|over the rest|in sight|in the foreground; keep|keeps|always|stay|stays|stick|pin|pinned|hold|should|leave|float|permanently	make|rest|other|others|windows|everything|else|all|times|time|while|work|ones|anything
+window.pin	app.pin	one	follow me|follows me|every workspace|all workspaces|all my workspaces|every desktop|all desktops|all my desktops; follow|follows|keep|stay|stays|show|visible|see|always|have|put|should|pin|want	everywhere|around|go|be|all|workspaces|time
 window.unpin	app.unpin	one	on top|above|in front|visible|pin|pinned|pinning; stop|dont|longer|anymore|off|shouldnt|quit|unpin	keep|keeping|stay|staying|always|no|being|more|any|keeps|other|windows|everything|sticking|with|forcing
 window.float	app.float	one	float|floating|hovering|popup|loose|freely|untiled	drag|around|move|free|above|pop|out|window|turn|anywhere|wherever|mouse|with
 window.tile	-	one	tile|tiled|tiling|grid|layout; back|again|return|normal|put|snap|make|turn|into	window|windows|other|others|with|stop|floating|normal|regular
-window.min	app.min	one	hide|minimize|minimise|tuck|stash|out of the way|out of my way|out of sight|out of view|out of my face|aside	<again>|away|later|bit|send|take|move|from|down
+window.min	app.min	one	hide|minimize|minimise|put away|tuck|stash|out of the way|out of my way|out of sight|out of view|out of my face|aside	<again>|away|later|bit|send|take|move|from|down
 window.center	app.center	any	center|centre|middle|centered|centred	move|place|screen|display|monitor|exactly|dead|right|bring|sit|window|position|align
-window.max	app.max	one	maximize|maximise|maximized|maximised|fill|whole screen|all the space|all the room|all of the space|all available space|entire screen|biggest|as big as|as large as|blow	screen|display|monitor|whole|entire|possible|take|cover|use|all|with|space|max|gets|out|but keep the bar|and keep the bar|available
-window.swap	-	none	swap|switch|trade|exchange|flip; windows|places|sides|positions; two|both|around|places|sides|positions|side|each other	<windows>|with|which|are|window|between|left|right|each|other
-window.beside	-	none	side by side|next to each other|beside each other|left and right; windows|apps|both|two|these|them|screen	<windows>|place|arrange|show|tile|split|line|lined|open|window|want|screen
-window.stacked	-	none	stacked|stack|above each other|on top of each other|one above the other|top and bottom|in rows|one on top of the other; windows|apps|both|two|these|them|theyre|split|side by side|left and right|window|one	<windows>|change|turn|place|arrange|from|instead|switch|vertically|other
+window.max	app.max	one	maximize|maximise|maximized|maximised|fill|whole screen|all the space|all the room|all of the space|all available space|entire screen|all the screen|all my screen|all screen|complete screen|full of the screen|whole monitor|whole display|entire monitor|entire display|occupy|occupies|biggest|as big as|as large as|blow	screen|display|monitor|whole|entire|possible|take|cover|use|all|with|space|max|gets|out|but keep the bar|and keep the bar|available
+window.swap	-	none	swap|switch|trade|exchange|flip|change; windows|places|sides|positions|order; two|both|around|places|sides|positions|order|side|each other	<windows>|with|which|are|window|between|left|right|each|other
+window.beside	-	none	side by side|next to each other|beside each other|left and right|one beside|one next to|same time|together; windows|apps|both|two|these|them|screen	<windows>|place|arrange|show|tile|split|line|lined|open|window|want|screen|see|other|another|at the
+window.stacked	-	none	stacked|stack|above each other|on top of each other|one above the other|top and bottom|in rows|one on top of the other|one above other|one over the other|one over other|one up|up and down; windows|apps|both|two|these|them|theyre|split|side by side|left and right|window|one	<windows>|change|turn|place|arrange|from|instead|switch|vertically|other|down|and|want|see
 window.even	-	none	equal|equally|same size|evenly|even|same width|half each|fifty fifty|50 50|50/50; windows|both|two|these|them|screen|split|50/50|window	<windows>|size|sized|split|space|share|big|make|give|between|wide|window
 window.split	-	any	split; other way|flip|rotate|turn|vertical|horizontal|vertically|horizontally|direction|toggle|opposite	change|switch|from|around|round|windows|window|screen|way|instead
 window.close	-	one	close|shut|done with|finished with|rid of	please|using|looking|ive

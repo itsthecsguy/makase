@@ -115,6 +115,83 @@ fn is_number(group: &Group) -> bool {
     matches!(&group[..], [word] if word[..] == ["#"])
 }
 
+/// "More big" as "bigger". People who learn English say it with two words.
+fn in_one_word(words: &[String]) -> Vec<String> {
+    const ONE: &[(&[&str], &str, &str)] = &[
+        (&["big", "large", "bigger", "larger", "huge"], "bigger", "smaller"),
+        (&["small", "little", "tiny", "smaller"], "smaller", "bigger"),
+        (&["wide", "broad", "wider"], "wider", "narrower"),
+        (&["narrow", "thin", "narrower", "slim"], "narrower", "wider"),
+        (&["tall", "high", "taller", "higher"], "taller", "shorter"),
+        (&["short", "low", "shorter"], "shorter", "taller"),
+    ];
+    let mut out: Vec<String> = Vec::new();
+    for word in words {
+        let one = ONE.iter().find(|(words, ..)| words.contains(&word.as_str()));
+        match (out.last().map(String::as_str), one) {
+            (Some("more"), Some((_, more, _))) => *out.last_mut().unwrap() = (*more).into(),
+            (Some("less"), Some((_, _, less))) => *out.last_mut().unwrap() = (*less).into(),
+            _ => out.push(word.clone()),
+        }
+    }
+    out
+}
+
+/// What says that the person goes along, as in "take this with me to workspace 4".
+const ALONG: &[&str] = &[
+    "along with me",
+    "together with me",
+    "with me",
+    "come along",
+    "come with it",
+    "come with me",
+    "come too",
+    "go with it",
+    "go along",
+    "go there with it",
+    "follow it",
+    "follow along",
+    "follow there",
+    "take me along",
+    "take me too",
+    "take me with it",
+    "bring me along",
+];
+
+/// The words without those, and whether they were there. "Bring this along to
+/// workspace 5" says it too, and "send this along" does not.
+fn without_along<'a>(words: &[&'a str]) -> (Vec<&'a str>, bool) {
+    let found = ALONG.iter().find_map(|said| {
+        let said: Vec<&str> = said.split(' ').collect();
+        let at = places(&said, words).next()?;
+        Some((at, said.len()))
+    });
+    let brings = || words.first().is_some_and(|word| ["bring", "take", "carry"].contains(word));
+    let found = found.or_else(|| words.iter().position(|word| *word == "along").filter(|_| brings()).map(|at| (at, 1)));
+    let Some((at, long)) = found else { return (words.to_vec(), false) };
+    // "And" went with them.
+    let from = if at > 0 && ["and", "then"].contains(&words[at - 1]) { at - 1 } else { at };
+    ([&words[..from], &words[at + long..]].concat(), true)
+}
+
+/// The same with a step behind it that goes where the window went.
+fn and_go(moved: Reading, here: &Here) -> Option<Reading> {
+    let (card, values) = match moved.card?.id {
+        "window.to_ws" | "app.to_ws" => ("ws.go", moved.values.last().cloned().into_iter().collect()),
+        "window.to_screen" | "app.to_screen" => ("screen.next", Vec::new()),
+        _ => return None,
+    };
+    let go = cards::act(cards::find(card)?, values, Evidence::Likely, here).ok()?;
+    Some(Reading {
+        card: None,
+        values: Vec::new(),
+        actions: [moved.actions, go.actions].concat(),
+        title: format!("{}\n{}", moved.title, go.title),
+        done: format!("{} {}", moved.done, go.done),
+        evidence: Evidence::Likely,
+    })
+}
+
 /// A card and the values for its slots.
 type Meant = (&'static str, Vec<Value>);
 
@@ -122,8 +199,16 @@ type Meant = (&'static str, Vec<Value>);
 pub fn read(words: &[&str], here: &Here) -> Option<Reading> {
     /// Nobody needs more words for one of these.
     const MOST: usize = 16;
-    let words: Vec<String> = words.iter().map(|word| plain(word)).collect();
-    let mut words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let words: Vec<String> = in_one_word(&words.iter().map(|word| plain(word)).collect::<Vec<_>>());
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let (mut words, goes_along) = without_along(&words);
+    if goes_along {
+        // The rest may be an order that a phrase reads, such as "send this to 4".
+        return match reader::read(&words.join(" "), here) {
+            cards::Read::One(moved) => and_go(moved, here),
+            _ => None,
+        };
+    }
     // "Put it right here" names no side.
     let is_side = |at: usize| words[at] != "right" || !words.get(at + 1).is_some_and(|next| NO_SIDE.contains(next));
     let sides: Vec<bool> = (0..words.len()).map(is_side).collect();
@@ -296,7 +381,31 @@ mod tests {
             ("shrink the height of this", "window.shorter"),
             ("resize this window to be bigger", "window.bigger"),
             ("esc full screen", "window.unfull"),
+            ("make the window more big", "window.bigger"),
+            ("less wide this window please", "window.narrower"),
+            ("window in all the screen", "window.max"),
+            ("i want this always over the others", "window.pin"),
+            ("this should follow me on every workspace", "window.pin"),
+            ("increase the size of the window", "window.bigger"),
+            ("two windows at the same time", "window.beside"),
+            ("change the order of the windows", "window.swap"),
+            ("pass this to the other monitor", "window.to_screen"),
         ]);
+    }
+
+    #[test]
+    fn who_goes_along_gets_there_too() {
+        let kit = Kit::new();
+        let title = |request: &str| read(&request.split(' ').collect::<Vec<_>>(), &kit.here()).map(|reading| reading.title);
+        for request in [
+            "take this window with me to 4",
+            "move this and go with it to workspace 4",
+            "bring this along to workspace 4",
+        ] {
+            assert_eq!(title(request).as_deref(), Some("Move this window to workspace 4\nGo to workspace 4"), "{request}");
+        }
+        assert_eq!(title("send this along to workspace 4").as_deref(), Some("Move this window to workspace 4"));
+        assert_eq!(title("close this with me"), None);
     }
 
     #[test]
@@ -330,6 +439,9 @@ mod tests {
             ("this window is not full screen", "-"),
             ("this does not stay on top", "-"),
             ("make it bigger and smaller", "-"),
+            ("make the text more big", "-"),
+            ("increase it", "-"),
+            ("i want to hide this", "window.min"),
             ("", "-"),
         ]);
     }
