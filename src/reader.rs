@@ -11,6 +11,7 @@ use crate::deed::{self, Deed};
 use crate::enter;
 use crate::gist;
 use crate::grammar::Lists;
+use crate::guard;
 use crate::hints::{close_edge, open_edge};
 use crate::hypr;
 use crate::lists::{self, Sources};
@@ -812,7 +813,14 @@ fn read_with(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     SEEN.set(Some(HashMap::new()));
     phrase::keep(true);
     let sys = Told::new(here.sys);
-    let read = read_in_turn(phrases, request, &Here { sys: &sys, ..*here });
+    let here = &Here { sys: &sys, ..*here };
+    let read = match read_in_turn(phrases, request, here) {
+        Read::One(reading) if does_what_is_forbidden(phrases, request, &reading, here) => Read::Out(guard::SAID_NOT_TO.into()),
+        Read::One(_) if guard::is_taken_back(request) => Read::Out(guard::SAID_NOT_TO.into()),
+        Read::One(_) | Read::No if says_how_it_is(request) => Read::Out(guard::TOLD.into()),
+        Read::No if forbids_it_ever(phrases, request, here) => Read::Out(guard::SAID_NOT_TO.into()),
+        read => read,
+    };
     phrase::keep(false);
     SEEN.set(None);
     read
@@ -872,6 +880,100 @@ impl System for Told<'_> {
     fn warmth(&self) -> Option<u32> {
         self.sys.warmth()
     }
+}
+
+/// Words between a "not" and its verb: "do not ever", "don't you dare", "never
+/// again just".
+const BETWEEN: &[&str] = &[
+    "ever",
+    "really",
+    "just",
+    "even",
+    "only",
+    "actually",
+    "simply",
+    "you",
+    "dare",
+    "again",
+    "please",
+    "now",
+    "yet",
+    "also",
+    "want",
+    "wanna",
+    "need",
+    "to",
+    "think",
+    "should",
+    "time",
+    "go",
+    "and",
+    "i",
+    "we",
+    "accidentally",
+    "suddenly",
+    "always",
+    "immediately",
+    "automatically",
+    "completely",
+];
+
+/// "Do not ever mute the sound" and "I hope you don't turn off Bluetooth": an order
+/// behind a "not" that only forbids it, and nothing else in the sentence. "Don't
+/// show the bar" and "never lock the screen" want something, and "it does not
+/// close" tells.
+fn forbids_it_ever(phrases: &[Phrase], request: &str, here: &Here) -> bool {
+    const NOES: &[&str] = &["dont", "not", "never"];
+    const EVER: &[&str] = &["ever", "really", "just", "even", "actually", "you", "dare"];
+    const AUX: &[&str] = &["do", "will", "should", "must", "would", "can", "could"];
+    const WANTS: &[&str] = &["show", "let", "use", "play", "start", "keep", "lock", "dim", "give", "get", "set", "save"];
+    const SAYS: &[&str] = &["said", "maybe", "please", "rather", "so", "and"];
+    if request.trim_end_matches(['.', '!', ' ']).contains([',', '.', ';', '!', '?', '"']) {
+        return false;
+    }
+    let plain: Vec<String> = request.split_whitespace().map(|word| phrase::plain(close_edge(open_edge(word)))).collect();
+    let is = |at: usize, list: &[&str]| plain.get(at).is_some_and(|word| list.contains(&word.as_str()));
+    let Some(no) = (0..plain.len()).find(|at| is(*at, NOES)) else { return false };
+    let start = (no + 1..plain.len()).find(|at| !is(*at, EVER)).unwrap_or(plain.len());
+    let who = (0..no).rev().find(|at| !is(*at, AUX));
+    let is_to_makase = who.is_none_or(|who| is(who, SAYS) || is(who, &["you"]) && !(who > 0 && is(who - 1, &["why", "can", "if"])));
+    // Without any of these the model has read a great many such requests.
+    let is_more = start > no + 1 || who.is_some_and(|who| !is(who, POLITE));
+    if !is_to_makase || !is_more || is(start, WANTS) || (0..no).any(|at| is(at, ORDERS)) || !plain.get(start).is_some_and(|word| starts_an_order(word)) {
+        return false;
+    }
+    match one(phrases, &plain[start..].join(" "), here) {
+        Read::One(reading) => !reading.card.is_some_and(has_text),
+        Read::Out(why) => why.ends_with("already."),
+        _ => false,
+    }
+}
+
+/// The last look at a plan: true if it does what the request says not to do, in
+/// whatever words that stands. "I hope you do not mute it" has a whole order
+/// behind its "not". "Don't let the screen turn off" wants something else, and its
+/// plan is not the one for what is behind the "not".
+fn does_what_is_forbidden(phrases: &[Phrase], request: &str, reading: &Reading, here: &Here) -> bool {
+    const LONGEST: usize = 10;
+    const NOES: &[&str] = &["dont", "not", "never", "didnt", "wont", "shouldnt", "nobody", "wouldnt"];
+    if reading.actions.is_empty() || reading.card.is_some_and(has_text) || request.contains(['"', '\u{201c}']) {
+        return false;
+    }
+    let words: Vec<&str> = request.split_whitespace().collect();
+    let plain: Vec<String> = words.iter().map(|word| phrase::plain(close_edge(open_edge(word)))).collect();
+    let is = |at: usize, list: &[&str]| plain.get(at).is_some_and(|word| list.contains(&word.as_str()));
+    // "Why don't you lock the screen" asks for it.
+    let forbids = |at: &usize| is(*at, NOES) && !is(at + 1, &["disturb"]) && !(*at > 0 && is(at - 1, &["why", "if"]));
+    (0..words.len()).filter(forbids).any(|no| {
+        let start = (no + 1..words.len()).find(|at| !is(*at, BETWEEN)).unwrap_or(words.len());
+        let end = (start..words.len())
+            .find(|at| words[*at].ends_with([',', '.', ';', '!', '?']))
+            .map_or(words.len(), |at| at + 1);
+        (start + 1..=end.min(start + LONGEST)).rev().any(|end| {
+            let order = words[start..end].iter().map(|word| close_edge(open_edge(word))).collect::<Vec<_>>().join(" ");
+            matches!(one(phrases, &order, here), Read::One(other) if other.actions.iter().any(|action| reading.actions.contains(action)))
+        })
+    })
 }
 
 fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
@@ -1855,6 +1957,9 @@ fn may_be_left_out(part: &str) -> bool {
     let counts = |pair: &[String]| is_number(&pair[1]) && ["to", "at", "by", "in", "for", "is", "be"].contains(&pair[0].as_str());
     let has_number = part.contains(|c: char| c.is_ascii_digit()) && (!is_told(&words) || words.last().is_some_and(is_number) || words.windows(2).any(counts));
     if has_number || has(MORE) || starts_an_order(first) {
+        return false;
+    }
+    if takes_it_back(part) {
         return false;
     }
     if is_told(&words) {
@@ -3201,7 +3306,8 @@ pub fn tidied(request: &str) -> String {
     if has_text {
         return text;
     }
-    let (remarks, orders): (Vec<String>, Vec<String>) = parts(&text).into_iter().partition(|part| is_remark(part) || is_all_courtesy(part));
+    let all = parts(&text);
+    let (remarks, orders): (Vec<String>, Vec<String>) = all.iter().cloned().partition(|part| is_remark(part) || is_all_courtesy(part) && !is_other_side(part, &all));
     if remarks.is_empty() || orders.is_empty() || orders.iter().any(|order| points(order)) {
         return text;
     }
@@ -3547,6 +3653,75 @@ fn has_an_order(words: &[String]) -> bool {
     (1..words.len()).any(is_order)
 }
 
+/// Words between somebody or something and what is said of it.
+const LINKS: &[&str] = &[
+    "is", "are", "was", "were", "am", "be", "been", "being", "its", "im", "hes", "shes", "theyre", "thats", "youre", "looks", "seems", "feels", "gets", "got",
+];
+/// And how much of it: "we are so close".
+const HOW_MUCH: &[&str] = &[
+    "so", "very", "really", "quite", "pretty", "too", "almost", "nearly", "just", "super", "kinda", "rather", "already", "still", "always", "ever", "also",
+];
+
+/// The words up to the last one that says how much.
+fn without_how_much(words: &[String]) -> &[String] {
+    &words[..words.iter().rposition(|word| !HOW_MUCH.contains(&word.as_str())).map_or(0, |at| at + 1)]
+}
+
+/// True if the words of a remark need the ones behind them, so the two are one
+/// sentence and no remark beside an order: "we are so close", "my book is called
+/// shut down", "I was about to lock it" and "I hope you do not mute it".
+fn goes_on_in(before: &[String], order: &[String]) -> bool {
+    // What these start is never over with them.
+    const OPEN: &[&str] = &[
+        "the", "a", "an", "my", "your", "our", "his", "their", "of", "called", "named", "titled", "labeled", "labelled", "says", "say", "reads", "read", "word", "not", "never",
+        "ever", "dont", "didnt", "wont", "cant", "doesnt", "to", "almost", "nearly", "you", "they", "he", "she", "and", "or", "if", "when", "like", "about", "should", "would",
+        "could", "will",
+    ];
+    // "The tv is on mute" and "I am in close".
+    const PLACES: &[&str] = &["on", "in", "at", "for", "with", "by"];
+    let plain: Vec<String> = before.iter().map(|word| phrase::plain(word)).collect();
+    let end = without_how_much(&plain).len();
+    let Some(last) = plain[..end].last().map(String::as_str) else { return true };
+    // "I can't read make the text bigger".
+    if ["read", "say"].contains(&last) && plain.iter().any(|word| ["cant", "cannot", "barely", "hardly", "to"].contains(&word.as_str())) {
+        return false;
+    }
+    let is_no = plain.iter().any(|word| ["not", "never", "dont", "nobody"].contains(&word.as_str()));
+    // "It's time to lock the screen" and "I think you should restart" ask for it.
+    // "I love you" is over.
+    const ASKS: &[[&str; 2]] = &[
+        ["time", "to"],
+        ["you", "should"],
+        ["you", "could"],
+        ["can", "you"],
+        ["could", "you"],
+        ["would", "you"],
+        ["will", "you"],
+        ["love", "you"],
+        ["thank", "you"],
+    ];
+    let asks = !is_no && ASKS.iter().any(|asks| plain.ends_with(&asks.map(String::from)));
+    let is_short = order.len() == 1 || order.len() == 2 && ["now", "again"].contains(&phrase::plain(&order[1]).as_str());
+    !asks && (LINKS.contains(&last) || OPEN.contains(&last) || end < plain.len() && OPEN.contains(&plain[plain.len() - 1].as_str()) || is_short && PLACES.contains(&last))
+}
+
+/// "That is close" and "my favorite song is pause": the last word is an order
+/// anywhere else, and here it says how something is.
+fn says_how_it_is(request: &str) -> bool {
+    const LAST: &[&str] = &["close", "play", "pause", "mute", "lock", "skip", "stop", "restart"];
+    let plain: Vec<String> = request.split_whitespace().map(|word| phrase::plain(close_edge(open_edge(word)))).collect();
+    let has = |list: &[&str]| plain.iter().any(|word| list.contains(&word.as_str()));
+    let is_one_sentence = !request.trim_end_matches(['.', '!', '?', ' ']).contains([',', '.', ';', '!', '?', ':']);
+    let Some((last, before)) = plain.split_last() else { return false };
+    let asks = before.first().is_none_or(|first| ORDERS.contains(&first.as_str())) || has(&["want", "need", "please", "can", "could", "would", "will", "lets"]);
+    is_one_sentence
+        && !asks
+        && LAST.contains(&last.as_str())
+        && without_how_much(before)
+            .last()
+            .is_some_and(|is| LINKS.contains(&is.as_str()) || ["called", "named", "titled"].contains(&is.as_str()))
+}
+
 /// Two sentences without a mark between them: "it's too loud turn it down".
 /// One of them has to be a remark, and the other one an order.
 fn run_on(phrases: &[Phrase], request: &str, here: &Here) -> Read {
@@ -3641,6 +3816,7 @@ fn run_on(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         "everything",
         "anything",
     ];
+    const WHOM: &[&str] = &["mom", "mum", "dad", "baby", "everyone", "everybody", "someone", "somebody", "boss", "grandma", "grandpa"];
     const NOES: &[&str] = &["dont", "don't"];
     const JUST: &[&str] = &["just", "only", "instead", "rather"];
     let words: Vec<&str> = request.split(' ').collect();
@@ -3656,6 +3832,9 @@ fn run_on(phrases: &[Phrase], request: &str, here: &Here) -> Read {
             && (words.len() - at < 4 || ["was", "were", "had", "just"].contains(&words[at + 1].to_lowercase().as_str()));
         let names_one = |at: usize| WHICH.contains(&low[at].as_str()) && OPEN.contains(&low[at - 1].as_str());
         let says_which = says_which || small == "whatever" || (at..words.len()).any(names_one);
+        // "Pause button is broken" is about a button. "Mute mom is calling" has an order.
+        let is = is && (at > 1 || WHOM.contains(&small));
+        let told_first = told_first && !goes_on_in(&low[..at], &low[at..]);
         let told_last = at + 1 < words.len() && !says_which && (REMARKS.contains(&small) || is) && is_remark(&after);
         // "Close the window I opened" says which one. "Mute me I have to sneeze" says why.
         let is_done = small == "it" || ENDS.contains(&phrase::plain(close_edge(words[at - 1])).as_str());
@@ -3830,7 +4009,9 @@ fn searched(request: &str, here: &Here) -> Option<(&'static str, String)> {
 /// and so does a reason: "it's dark, so turn the brightness up".
 fn parts(request: &str) -> Vec<String> {
     const EVERY: &[&str] = &["everything", "all", "every", "everyone", "everybody", "anything", "nothing"];
-    const IS: &[&str] = &["is", "are", "was", "its", "im", "am", "thats", "whats", "looks", "feels", "seems", "not", "too"];
+    const IS: &[&str] = &[
+        "is", "are", "was", "were", "been", "its", "im", "am", "thats", "whats", "looks", "feels", "seems", "not", "too",
+    ];
     // Things of the windows that are never one thing side by side.
     const LOOKS: &[&str] = &["gaps", "borders", "animations", "shadows", "blur", "rounding", "transparency", "corners"];
     let is_no = |word: &str| ["no", "without"].contains(&phrase::plain(word).as_str());
@@ -4248,6 +4429,14 @@ fn is_all_courtesy(part: &str) -> bool {
     BEFORE.iter().chain(BEHIND).chain(ALONE).any(|said| left.iter().eq(said.split(' ')))
 }
 
+/// In "move the bar to the left and right" the "right" is the other side and no
+/// courtesy. In "right, turn the bar off and the volume up" it is.
+fn is_other_side(part: &str, parts: &[String]) -> bool {
+    const SIDES: &[&str] = &["left", "top", "bottom"];
+    let names_one = |other: &String| other.split(' ').any(|word| SIDES.contains(&phrase::plain(word).as_str()));
+    phrase::plain(part) == "right" && parts.iter().take_while(|other| *other != part).any(names_one)
+}
+
 /// A card that fits.
 struct Found {
     card: &'static cards::Card,
@@ -4393,6 +4582,9 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
         return Read::No;
     }
     // "Thank you. Please stop the music."
+    if parts.iter().any(|part| is_other_side(part, parts)) {
+        return Read::Out(guard::BOTH_WAYS.into());
+    }
     let without: Vec<String> = parts.iter().filter(|part| !is_all_courtesy(part)).cloned().collect();
     if without.len() < parts.len() {
         return match &without[..] {
@@ -4811,7 +5003,9 @@ fn is_a_no(part: &str) -> bool {
         "entirely",
     ];
     let is_it = |words: &[String]| words.last().is_none_or(|last| last != "the") && words.iter().all(|word| IT.contains(&word.as_str()));
-    forbidden(part).is_some_and(|rest| matches!(&rest[..], [_, what @ ..] if is_it(what)))
+    // "Do not ever" is half of a sentence, and "don't do it" takes an order back.
+    let is_verb = |word: &String| word != "do" && !BETWEEN.contains(&word.as_str());
+    forbidden(part).is_some_and(|rest| matches!(&rest[..], [verb, what @ ..] if is_verb(verb) && is_it(what)))
 }
 
 /// "Don't close it, just minimize it" without what it forbids. `No` if the rest
@@ -4985,6 +5179,12 @@ fn needs_room(words: &[String]) -> bool {
     needs && words.len() < 6 && words.last().is_some_and(|last| SCARCE.contains(&last.as_str()))
 }
 
+/// True for a part that is no remark but the end of an order: "I was joking".
+fn takes_it_back(part: &str) -> bool {
+    let words: Vec<String> = part.split(' ').map(phrase::plain).filter(|word| !word.is_empty()).collect();
+    guard::takes_back(&words.iter().map(String::as_str).collect::<Vec<_>>()).is_some()
+}
+
 /// True for a part that says how things are and asks for nothing: "I have a
 /// mouse", "it's too dark". A wish, a time or a condition is more than that.
 fn is_remark(part: &str) -> bool {
@@ -5148,7 +5348,7 @@ fn is_remark(part: &str) -> bool {
     const ASKS: &[&str] = &["what", "whats", "which", "who", "whose", "where", "when", "why", "how", "is", "are", "if"];
     let words = with_its_is(part);
     // "I changed my mind" takes the order back.
-    if words.iter().any(|word| word == "changed") && words.iter().any(|word| word == "mind") {
+    if words.iter().any(|word| word == "changed") && words.iter().any(|word| word == "mind") || takes_it_back(part) {
         return false;
     }
     if needs_room(&words) {
@@ -5485,7 +5685,7 @@ fn is_aside(part: &str) -> bool {
     }
     // "Turn it up, I mean down" and "I changed my mind" take the order back.
     let takes_back = words.iter().any(|word| ["mean", "meant", "mind", "wrong"].contains(&word.as_str())) || words.len() > 1 && words[0] == "i" && words[1] == "said";
-    if takes_back {
+    if takes_back || takes_it_back(part) {
         return false;
     }
     let is_more = |word: &String| MORE_THAN_A_REMARK.contains(&word.as_str());
@@ -6601,6 +6801,72 @@ open.search	may	look for {text}
     fn all_are(wanted: &[(&str, &str)]) {
         for (request, wanted) in wanted {
             assert_eq!(short(request), *wanted, "{request}");
+        }
+    }
+
+    /// What is forbidden, told or taken back is no order, and no rule may drop the
+    /// half of the sentence that says so.
+    #[test]
+    fn a_dropped_half_never_turns_a_sentence_into_an_order() {
+        for request in [
+            "do not ever mute the sound",
+            "please do not ever lock the screen",
+            "do not really mute the sound",
+            "please do not just lock the screen",
+            "do not ever turn off bluetooth",
+            "i hope you do not mute the sound",
+            "i was about to mute the sound",
+            "i used to mute the sound",
+            "she wants me to lock the screen",
+            "it is not time to lock the screen",
+            "my book is called lock the screen",
+            "the button is labeled mute the sound",
+            "i read lock the screen",
+            "my favorite song is mute",
+            "that is mute",
+            "he was so mute",
+            "mute button is broken",
+            "mute the sound, i was joking",
+            "mute the sound, it's fine as it is",
+            "mute the sound no dont do it",
+            "move the bar to the left and right",
+            "move the bar left and right",
+            "move the bar to the bottom, right",
+        ] {
+            let read = made(request);
+            assert!(!matches!(&read, Read::One(reading) if reading.evidence != Evidence::Guess), "{request}: {read:?}");
+        }
+        for request in [
+            "do not ever mute the sound",
+            "i hope you don't turn off bluetooth",
+            "i said do not mute the sound",
+            "don't you dare mute the sound",
+        ] {
+            assert_eq!(made(request), Read::Out(guard::SAID_NOT_TO.into()), "{request}");
+        }
+        for request in [
+            "the sound does not mute",
+            "don't mute the sound",
+            "never lock the screen",
+            "why don't you ever mute the sound",
+        ] {
+            assert!(!matches!(made(request), Read::Out(_)), "{request}");
+        }
+        for request in [
+            "it's too loud mute the sound",
+            "my dad is asleep mute the sound",
+            "mute the sound dad is asleep",
+            "mute the sound i can't think",
+            "mute the sound, i'm on a call",
+            "it's time to lock the screen",
+            "i think you should lock the screen",
+            "i love you lock the screen",
+            "my head is so heavy lock the screen",
+            "move the bar to the left, ok",
+            "mute the sound, right",
+            "so lock the screen",
+        ] {
+            assert!(matches!(made(request), Read::One(_)), "{request}");
         }
     }
 

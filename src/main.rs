@@ -193,7 +193,8 @@ fn main() {
 /// minute" does not end by itself. So each says what is not in it.
 fn left_to_do(request: &str, mut event: serde_json::Value) -> serde_json::Value {
     if event["event"] == "proposal" && event["unsure"] == false {
-        if let Some(left) = leaves_out(request, event["card"].as_str()) {
+        let other = || guard::second_wish(request).filter(|_| event["card"].is_string()).map(Doubt::Left);
+        if let Some(left) = leaves_out(request, event["card"].as_str()).or_else(other) {
             left.write(&mut event);
         } else if guard::wants_to_wake(request) && !event["title"].as_str().is_some_and(|title| title.contains("Wake you up")) {
             // `wake.at` rings. Any other reminder is a note that may wake nobody.
@@ -1327,7 +1328,7 @@ mod tests {
             ("close", "window.close"),
             ("night light on and do not disturb as well", "toggle nightlight on + toggle notification silencing on"),
             ("right window is too narrow", "side.wider"),
-            ("i was about to mute the sound", "? audio output muted on"),
+            ("i was about to mute the sound", "no"),
             ("do not ever lock the screen", guard::SAID_NOT_TO),
             ("i hope you do not mute the sound", guard::SAID_NOT_TO),
             ("scrap the dentist reminder", "timer.stop"),

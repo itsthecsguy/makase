@@ -14,7 +14,7 @@ pub const ONE_REMINDER: &str =
 pub const OTHER_PEOPLE: &str = "Makase changes the sound of this computer. It cannot mute other people in a call.";
 pub const FILES_STAY: &str = "Makase cannot delete files. It can open the folder, for example: open my downloads";
 pub const TOLD: &str = "That does not sound like something to do, so nothing was planned.";
-const BOTH_WAYS: &str = "Makase cannot do both of these at once. Say one of them.";
+pub const BOTH_WAYS: &str = "Makase cannot do both of these at once. Say one of them.";
 
 const VERBS: &str =
     "mute unmute open close turn lock unlock play pause set make put move switch start show hide go stop shut restart dim skip search remind bring take send launch use";
