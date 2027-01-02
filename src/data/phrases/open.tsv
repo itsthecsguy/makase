@@ -271,6 +271,7 @@ open.download	may	[open|show|show me|find] the [pdf|picture|image|photo|document
 open.store	say	[open|show|show me|go to|take me to] (the|an|omarchy) [app store|software store|software center|software centre|store for apps|install menu|package manager|package store]
 open.store	say	open the menu to install [apps|an app|programs]
 open.store	say	[show me|where are|where do i find] (the|all the|all) apps i can [install|download|get]
+open.store	may	[where can i|where do i|how can i|how do i] [get|find|install] (new|more|other|some) [apps|software|programs]
 open.store	may	[app store|software store|software center|install menu]
 open.store	may	[install|download|get] [an app|apps|new apps|a new app|some apps|more apps|a program|new software|software|something new]
 open.app	may	[get me|take me|let me] (back) into {app}
@@ -529,7 +530,7 @@ open.download	may	[show me|open|find|where is|where's|wheres] what [i|i've|i hav
 # An app on this computer, or one that should be.
 here	list	[here|on here|on this|on this computer|on this laptop|on this pc|on this machine|on this thing|on my computer|on my laptop|in here]
 open.app	may	[i want|i need|i'd like|i would like|i want to have|i'd like to have|i would like to have|i need to have|can i have|can i get|could i have|could i get|can we have|can we get] <my> {app} <here>
-open.app	may	[have we got|do we have|is there|have you got|do you have|do i have|have i got] (a|an|the|any) {app} (app|program) (<here>)
+open.app	may	[have we got|do we have|is there|have you got|do you have] (a|an|the|any) {app} (app|program) (<here>)
 open.apps	may	[show|show me|see|list|open|i want to see|let me see] (me) (all) (of) (the|my) [apps|applications|programs] (that) [are|are on|i have|i can use|i can open|there are|we have|you have|i've got|are installed] <here>
 open.apps	may	[show|show me|see|list|open|i want to see|let me see] (me) (all) (of) (the|my) [apps|applications|programs] (that) [i have|i can use|i can open|there are|we have|you have|i've got|are installed|are there]
 open.apps	may	[what|which] (kind of) [apps|applications|programs] [are|have i got|do we have|have we got|can i use|can i open|are there] (<here>)
@@ -649,6 +650,9 @@ open.new_mail	say	[a new|new|blank|a blank|another new] <letter>
 open.new_mail	say	[compose|draft] (me) (a|an) (<fresh>) [message|letter] (in|with|from) (my|the) (mail|email|inbox|mail app)
 open.new_mail	say	[write|send|compose] (a|an) (<fresh>) <letter> to [someone|somebody|a friend|my boss|my mom|my mum|work|the office|a colleague]
 open.new_mail	may	[i want to|i need to|i have to|let me|i'd like to|i must|i should|i gotta|time to|can i|help me] [write|send|compose|draft|start|type|fire off|shoot] (a|an|another|some) (<fresh>|quick) <letter> (to) (someone|somebody|a friend|my boss|my mom|my mum|work|the office|a colleague)
+open.new_mail	say	<begin> (me) (a|an|the) (<fresh>) <letter> [i can|that i can|to|for me to] [fill in|write in|type in|write|send|fill out]
+open.new_mail	may	[a|a new|new|write a|send a] [message|letter] (to send|to write) by [email|mail|e-mail]
+open.new_mail	may	[i want to|i need to|i have to|let me|i'd like to|help me] [write|write to|send something to|message] (to) [someone|somebody|a friend|my boss|my mom|my mum|my landlord|my teacher|my doctor|work|the office|a colleague|the school|the bank] [by|via|with|in] (an) [email|mail|e-mail]
 open.new_mail	may	[email|mail] [someone|somebody|a friend|my boss|a colleague]
 open.new_mail	say	open (the|a|an) (<fresh>) [email|mail] [composer|compose window|draft|form|window to write]
 open.new_mail	may	[mail|email] [compose|composer]
@@ -656,12 +660,15 @@ open.new_mail	say	[send|shoot] (a|an) (<fresh>|quick) <letter>
 week	list	[week|schedule|agenda|appointments|planning|diary|meetings|events]
 open.calendar	say	[open|open up|show|show me|pull up|bring up|see|view|look at|check|let me see|get me|go to|take me to] (me) (my|the) <week> (on|in) (the|my) (calendar) (app|web app|site|website)
 open.calendar	say	[open|open up|show|show me|pull up|bring up|see|view|look at|check|let me see] (me) (my|the|this) [week|schedule|agenda|appointments|meetings|events] [on|in|from] (the|my) calendar
-open.calendar	say	[open|open up|show|show me|pull up|bring up|see|view|look at|check|let me see] (me) (my|the) calendar [for|of|with] (this|the|my|next|today's|all my) [week|appointments|meetings|events|day|schedule]
+open.calendar	say	[open|open up|show|show me|pull up|bring up|see|view|check|let me see] (me) (my|the) calendar [for|of|with] (this|the|my|next|today's|all my) [week|appointments|meetings|events|day|schedule]
 open.calendar	say	[open|open up|launch|start|go to|take me to|bring up|pull up] (my|the) [calendar app|calendar site|calendar website|calendar web app|web calendar|online calendar|hey calendar]
 open.calendar	say	[open|open up|show me|bring up|pull up|go to] (my|the) calendar [in|on] (the|a|my) [browser|web|web browser|internet|new tab|window]
 open.calendar	may	[what's|what is|whats|see what's|see what is|show me what's|show me what is] on my [calendar|agenda|schedule|planning]
 open.calendar	may	[what do i have|what have i got|do i have anything|have i got anything] (planned|going on|scheduled|on) [on my calendar|in my calendar|in my agenda|this week|next week]
 open.calendar	may	[what's|what is|see what's|check what's|see what is] on my [schedule|agenda|calendar] [open|open up|show|show me] (my|the) calendar
+open.calendar	may	[what does|how does|what's|how's] (my|the) [week|next week|month|schedule|agenda] [look|look like|looking like|looking]
+open.calendar	may	[show|show me|tell me|see|check] [what|which] [meetings|appointments|events] (that) [i've got|i have|have i got|do i have|are coming up|are planned] (today|tomorrow|this week|next week|this month)
+open.calendar	may	[what|which] [meetings|appointments|events] [have i got|do i have|are coming up|are planned] (today|tomorrow|this week|next week|this month)
 open.calendar	may	(my|the) [schedule|agenda|appointments|weekly calendar|week view|planner|diary]
 open.calendar	may	[add|make|create|enter|put in|plan|schedule] (me) (a|an|some) (new) [appointment|meeting|calendar event|event]
 open.calendar	may	[add|make|create|enter|put|put in|plan|schedule] (me) (a|an|some) (new) [appointment|meeting|calendar event|event|something] [to|in|on] (my|the) calendar
@@ -669,6 +676,7 @@ vault	list	[password manager|password app|password vault|password safe|passwords
 open.passwords	say	[open|open up|launch|start|start up|fire up|show|show me|bring up|pull up|get me|give me|go to|take me to|unlock|look in|check|see|view|let me into|get me into] (my|the|a|all my) <vault>
 open.passwords	say	[where are|where's|where is|where do i find|where can i find|find] (my|the|all my) <vault>
 open.passwords	say	(my|the) [password manager|password app|password vault|password safe|password keeper]
+open.passwords	say	[open|open up|show me|bring up|start|go to] [the|that] [thing|app|program|place|tool] [where|with|that has|that keeps|that holds] (all) (my|the) [passwords|logins] (are|are in|in it|are saved|are stored|are kept|saved|stored)
 open.passwords	may	(my|all my) [passwords|saved passwords|logins]
 open.passwords	may	[i need|i want|i'd like|i'm looking for|look up|look for|find|get|get me] (to see|to look up|to find) (a|my|one of my|the) [password|login|saved password|password manager|passwords|logins] (for a site|for something)
 open.passwords	may	[i forgot|i've forgotten|i lost|i can't remember|i don't remember] (a|my|one of my|the) [password|login] (for a site|for a website)
@@ -677,7 +685,13 @@ book	list	[manual|handbook|user manual|user guide|guide|documentation|instructio
 thisone	list	[omarchy|desktop|system|omarchy's|this desktop|this system|this computer|omarchy desktop|linux]
 open.manual	say	[open|open up|show|show me|bring up|pull up|read|launch|start|view|see|get me|give me|find|find me|go to|take me to|let me see|let me read|i want to read|i want to see|i need] (the|a|an|some|my) (<thisone>) <book>
 open.manual	say	[open|show me|bring up|read|find|go to|take me to|where is|where's|where can i find|where do i find|i need|let me read] (the|a|some) <book> [for|of|on|about|to] (the|this|my) <thisone>
-open.manual	say	[where is|where's|where can i find|where do i find|is there|do you have|do we have] (the|a|an) (<thisone>) <book>
+open.manual	say	[where is|where's|where can i find|where do i find|is there|do you have|do we have] (the|a|an|some|any) (<thisone>) <book>
+open.manual	may	[where is|where's|where can i find|where do i find|is there|do you have|do we have] (some kind of|some sort of|something like|any|a|an) (a|an) <book> [for|to|about|on|of] (the|this|my) <thisone>
+open.manual	say	<showme> (the) [docs|documentation] [for|of|about|on] [omarchy|this desktop]
+open.manual	say	<showme> (the) omarchy docs
+open.manual	may	(the) omarchy docs
+open.manual	may	[show me|explain|explain to me|tell me|i want to know|teach me|i don't know] how [this|all this|this thing|this desktop|omarchy|this computer|it all|everything here] works
+open.manual	may	(i'm|i am) new [here|to this|to omarchy|to all this|to this desktop] (show me how [this|it|all this|omarchy|it all] works)
 open.manual	may	(the) [manual|handbook|user manual|user guide]
 open.manual	may	(the) <thisone> [manual|handbook|user manual|user guide|documentation|docs|guide]
 open.manual	may	[where can i|where do i|how do i|how can i|i want to|help me|let me|teach me to|i need to|i'd like to] [read|learn|find out|see] (more) (about|how to use|how to work with|how) (the|this) [omarchy|desktop|this desktop|this system|all this] (works|work)
@@ -689,6 +703,7 @@ open.community	say	[open|open up|join|show|show me|go to|take me to|bring up|vis
 open.community	say	[open|open up|join|show me|go to|take me to|visit] (the) <people> [of|for|about] omarchy
 open.community	may	(the) omarchy <people>
 open.community	may	[where can i|where do i|i want to|i need to|how do i|can i] [ask|talk to|chat with|meet|find|reach|ask for help from] (the) (other) [omarchy users|omarchy people|omarchy community|omarchy folks]
+open.community	may	[i want to|i need to|i'd like to|let me|can i] ask (the) (other) omarchy [users|people|folks|community] [something|a question|for help|about it]
 open.community	may	[talk|chat] [to|with] (other) omarchy [users|people]
 open.post	say	[write|compose|start|make|create|draft|type|open] (me) (a|an|the|another) (new|quick) [tweet|post on x|x post|post on twitter|twitter post|post for x|post for twitter]
 open.post	say	[post|tweet] something (on|to) (x|twitter)
@@ -696,15 +711,18 @@ open.post	may	[i want to|i need to|let me|i'd like to|i wanna] [tweet|post on x|
 open.post	may	(a) new [tweet|x post|post on x]
 # The folder the terminal is in.
 fm	list	[files|the file manager|a file manager|file manager|the files app|the file browser|a file browser|nautilus|folio|my files|the file explorer]
-spotted	list	[here|where my terminal is|where the terminal is|where i am|where my terminal is at|where i am in the terminal|in the terminal's folder|in the folder of the terminal|in the same folder as the terminal|in the folder my terminal is in|in the folder the terminal is in|in the current folder|in the current directory|in this folder|in this directory|in the terminal's directory|at the terminal's folder|from where my terminal is|in the same folder as my terminal|in my terminal's folder|in the folder where my terminal is|from the terminal's folder|where the shell is|in the working directory|in the terminal's current folder|in the current folder of the terminal|in the terminal folder]
+spotted	list	[here|where my terminal is|where the terminal is|where i am|where my terminal is at|where i am in the terminal|in the terminal's folder|in the folder of the terminal|in the same folder as the terminal|in the folder my terminal is in|in the folder the terminal is in|in the current folder|in the current directory|in this folder|in this directory|in the terminal's directory|at the terminal's folder|at my terminal's location|at the terminal's location|where the shell is|in the folder of my terminal|in my terminal's folder|from where my terminal is|in the same folder as my terminal|in my terminal's folder|in the folder where my terminal is|from the terminal's folder|where the shell is|in the working directory|in the terminal's current folder|in the current folder of the terminal|in the terminal folder]
 open.files_here	say	[open|open up|start|launch|show|show me|bring up|pull up] <fm> <spotted>
 open.files_here	say	[open|open up|show|show me|view|see|browse|bring up|pull up|look at] (the|this|my) (current|same|working|terminal's|terminal) [folder|directory] in <fm>
 open.files_here	say	[open|open up|show|show me|view|browse] the (current|working) [folder|directory] (of|from) (the|my|this) [terminal|shell] (in|with) (the|my) (files|file manager|file browser)
 open.files_here	say	[open|show|show me|view|browse] the [folder|directory] (that) (the|my|this) [terminal|shell] is in (in|with) (the|my) (files|file manager|file browser)
 open.files_here	may	[browse|look at|show me|see] (the) files [here|in this folder|in this directory|in the current folder|in the current directory]
 open.files_here	may	<fm> <spotted>
+open.files_here	say	[open|open up|show|show me] the [folder|directory] [i'm in|i am in|i'm in now|where i am] (right now|now|at the moment) (in) (<fm>)
 open.files_here	may	open [this|the current] [folder|directory]
 open.terminal_here	say	<open> (me) (a|another|a new|the|a second|one more) (new) <term> (window) [in the same folder|in the same directory|in this folder|in this directory|in the current folder|in the current directory|where this one is|in the folder this one is in|where i am|in the same place|with the same folder|in the same folder as this one|in the folder i'm in|at the same place|in the working directory]
+open.terminal_here	may	(a|another|new|a new|one more) (new) <term> (the|with the|in the) same [folder|directory|place|path]
+open.terminal_here	may	(open|start|launch) (a|another|new|a new) [shell|terminal|console] (right) (here) in this [folder|directory]
 open.terminal_here	say	[duplicate|clone] (this|the|my) <term> (window)
 open.terminal_here	may	(a|another|new|a new) <term> [in the same folder|in the same directory|in this folder|in this directory|in the current folder|in the current directory]
 # The menus in Omarchy's menu, each by its name.
@@ -715,6 +733,17 @@ open.part	may	(the|my|omarchy|omarchy's) {menu} menu
 open.part	say	[where is|where's|find] (the|my|omarchy's) {menu} menu
 open.part	say	<showme> (the|my) {menu} [section|page|options|submenu|part] (of) (the) (omarchy|main) (menu)
 choose	list	[change|pick|choose|set|select|switch|change which is|pick another|choose another|pick a different|choose a different|set another|pick a new|choose a new|set a new|edit|set up|configure]
+ofmenu	list	[with|for|that has|to|where i can|where you can|that lets me|where i|i can use to|which has]
+open.part	say	<showme> [the|a|that] (omarchy) menu <ofmenu> (the) {menu=system} [shut down and restart|shutdown and restart|restart and shut down|restart and shutdown|power off and restart|power options|power off|shut down|shutdown|log out|restart|reboot|lock and shut down|sleep and shut down]
+open.part	say	<showme> [the|a|that] (omarchy) menu <ofmenu> {menu=remove} [remove|uninstall|delete|get rid of] [things|apps|stuff|programs|software|something|an app]
+open.part	say	<showme> [the|a|that] (omarchy) menu <ofmenu> {menu=trigger.toggle} [turn things on and off|switch things on and off|turn stuff on and off|toggle things|toggles|switches|the switches]
+open.part	say	<showme> [the|a|that] (omarchy) menu <ofmenu> {menu=appearance} [change the look|change how it looks|change how things look|themes and fonts|the looks|the style]
+open.part	say	<showme> [the|a|that] (omarchy) menu <ofmenu> {menu=update} [update things|updates|update|update the system|the updates]
+open.part	say	<showme> [the|a|that] (omarchy) menu <ofmenu> {menu=trigger.capture} [take screenshots|screenshots|record the screen|screenshots and recordings|capture things]
+open.part	may	[where do i|where can i] {menu=trigger.toggle} [turn|switch] [things|stuff] on and off (open that menu|show me)
+open.part	may	[choose|pick|change|set] (which|what) [browser|web browser] is (the|my) {menu=setup.default.browser} [default|default browser|default one|main one]
+open.part	may	[choose|pick|change|set] (which|what) [editor|text editor] is (the|my) {menu=setup.default.editor} [default|default editor|default one|main one]
+open.part	may	[choose|pick|change|set] (which|what) terminal is (the|my) {menu=setup.default.terminal} [default|default terminal|default one|main one]
 open.part	may	<choose> (the|my) {menu=setup.default.browser} [default browser|default web browser|main browser]
 open.part	may	<choose> (the|my) {menu=setup.default.editor} [default editor|default text editor|default code editor|main editor]
 open.part	may	<choose> (the|my) {menu=setup.default.terminal} [default terminal|main terminal]
@@ -723,6 +752,9 @@ open.part	say	<showme> (the|my) {menu=setup.default} [default apps|default progr
 open.part	say	[open|show|show me|go to|take me to|bring up] (the|my|omarchy) {menu=setup.plugin} plugins
 # The list of all apps.
 open.apps	say	<showme> (the|my|a|all|all the|all of the|all my|all of my) [app grid|apps panel|app panel|apps grid|app overview|apps overview|apps list|application grid|application panel|application list|program menu|programs menu|list of programs|list of applications|list of all apps|grid of apps|apps page|installed apps|installed programs|installed applications]
+open.apps	may	[show|show me|list|see|let me see] (me) [everything|all|all of it|what] (that) [i've got installed|i have installed|i've installed|is installed|that is installed|i have got installed] (here|on here|on this computer|on my computer)
+open.apps	may	[show|show me|list|see|let me see|let me look] (me) [what|which] [apps|programs|applications] (there are|are there|i have|i've got|are here|are installed|i can use|i can open)
+open.apps	say	<showme> (the|a) [list|overview|page|grid|panel] [of|with] (all) (the|my) [apps|applications|programs]
 open.apps	may	(the|my) [app grid|apps panel|app panel|apps overview|app overview|installed apps]
 open.apps	say	[what|which] [apps|programs|applications] can i [open|start|run|launch|use] (here|on this computer|on here|on this|on this desktop) (show me|show the apps|show me the apps)
 open.apps	may	what can i [open|start|run|launch] (here|on this computer|on here|on this desktop) (show the apps|show me the apps|show me|list the apps)
@@ -739,6 +771,7 @@ ask.version	say	[what is|what's|whats|tell me|show me|check|give me] (the|my) ve
 ask.version	say	[what is|what's|whats|tell me|show me|check|give me] (the|my) {app} version (number)
 ask.version	say	[what|which] {app} version [do i have|is installed|is this|am i on|have i got|am i running|am i using] (installed|here|right now)
 ask.version	may	{app} version
+ask.version	say	[what|which] version (is|does) (the|my) {app} (have|at|on)
 ask.installed	say	is (the|my) {app} (app|program) installed (here|on here|on this computer|on my computer|already|on this laptop|yet)
 ask.installed	say	[do i have|have i got|did i install|have i installed] (the) {app} (app|program) [installed|here|on here|on this computer|on my computer|already|on this laptop]
 ask.installed	say	[do i have|have i got|did i install|have i installed] (the) {app} (app|program)
@@ -761,6 +794,8 @@ default.browser	say	<always> use {browser} (as|for) (my|the) [browser|web browse
 default.browser	say	[open|open up] (all|all my|my|the) (web) links [in|with|using] {browser} <always>
 default.browser	may	[make|have|let] (all|all my|my|the) (web) links (to) [open|go|open up] [in|with|to] {browser} (from now on|by default|always)
 default.browser	may	[open|open up] (all|all my|every|web) [links|link|websites|web pages] [in|with|using] {browser}
+default.browser	say	(all|all my|my|the) (web) links [should|must|have to] (always) [go|open|open up] [in|to|with] {browser} (from now on|by default|always)
+default.browser	may	[i prefer|i like] {browser} (better) (make it|as) (my|the) [default|default browser|main browser]
 default.browser	may	{browser} [should be|is] (my|the) (new) [default browser|main browser|browser from now on]
 default.browser	say	switch (my|the) [browser|web browser] (over) to {browser} [from now on|by default|for good|permanently]
 default.editor	say	[make|set|use|i want|have|turn|take|let|pick|choose|select] {editor} <mine> <role-edit> (from now on|please)
@@ -768,6 +803,9 @@ default.editor	say	[set|change|switch|move|put|make] <mine> <role-edit> [to|to b
 default.editor	say	[use|open] {editor} [as|for] (my|the) [editor|text editor|code editor] <always>
 default.editor	say	<always> use {editor} (as|for) (my|the) [editor|text editor|code editor|editing|text|text files|code]
 default.editor	say	[open|edit] (all|all my|my|the) [text files|files|code|config files|text] [in|with|using] {editor} <always>
+default.editor	say	(all|all my|my|the) (text) files [should|must|have to] (always) [go|open|open up] [in|to|with] {editor} (from now on|by default|always)
+default.editor	may	[i prefer|i like] {editor} (better) (make it|as) (my|the) [default|default editor|main editor]
+default.editor	say	[make|use] {editor} (as) (my|the) [editor|text editor|code editor] <always>
 default.editor	may	{editor} [should be|is] (my|the) (new) [default editor|main editor|editor from now on]
 default.editor	say	switch (my|the) [editor|text editor|code editor] (over) to {editor} (from now on|by default|for good|permanently)
 default.editor	may	[use|i want to use] {editor} for [editing|editing text|editing files|editing code|my code]
@@ -775,6 +813,8 @@ default.terminal	say	[make|set|use|i want|have|turn|take|let|pick|choose|select]
 default.terminal	say	[set|change|switch|move|put|make] <mine> <role-term> [to|to be|over to|into|be] {terminal} (from now on)
 default.terminal	say	[use|open] {terminal} [as|for] (my|the) [terminal|terminal emulator|console] <always>
 default.terminal	say	<always> use {terminal} (as|for) (my|the) [terminal|terminals|terminal emulator|console]
+default.terminal	say	[my|the] [default terminal|main terminal|usual terminal] [should be|must be|has to be] {terminal} (from now on)
+default.terminal	say	[make|use] {terminal} (as) (my|the) [terminal|terminal emulator|console] <always>
 default.terminal	may	{terminal} [should be|is] (my|the) (new) [default terminal|main terminal|terminal from now on]
 default.terminal	say	switch (my|the) [terminal|terminal emulator|console] (over) to {terminal} (from now on|by default|for good|permanently)
 default.terminal	may	use {terminal} as (my|the) [terminal|terminal emulator]
@@ -784,7 +824,15 @@ open.config	say	[edit|open|open up|change|show|show me|let me edit|i want to edi
 open.config	say	[edit|open|open up|change|show|show me|let me edit|i want to edit|i need to edit|view|modify|tweak|bring up|pull up|look at|see] (the|my) <conf> [of|for] (the|my) {config} (in|with) (the|my|an) (editor|text editor)
 open.config	say	[edit|open|open up|let me edit|i want to edit|i need to edit|modify|tweak] (the|my) {config=.bashrc} [bashrc|bash config|shell config|shell rc|bash rc|bash profile]
 open.config	say	[edit|open|open up|let me edit|i want to edit|i need to edit|modify|tweak] (the|my) {config=.config/hypr/bindings.lua} [keybindings file|key bindings file|keybindings config]
+open.config	may	[i want to|i need to|let me|i'd like to|how do i|where do i|can i] [change|edit|open|see|adjust|tweak] (the|my) {config} <conf>
 open.config	may	(the|my) {config} [config|config file|configuration file|settings file]
+# The same order with the verb around it, and mail by other names.
+open.site	say	[bring|pull|get] (my|the) {site} up
+open.site	may	[open|open up|launch|start] [the|that] {site=email} [email|mail] [thing|stuff|program|site]
+open.site	may	[i want to|i'd like to|i need to|let me|can you|please] [check|see|look] (for|if|whether) (i've got|i have|i got|there is) (any|new|some) (new) {site=email} [mail|email|emails|mails]
+open.site	may	[check|see|look] [if|whether] [i've got|i have|i got|there is] (any|new|some) (new) {site=email} [mail|email|emails|mails]
+open.site	say	[open|open up|launch|start|go to] (the|a) web version of {site}
+open.app	say	[bring|pull|get] (my|the) {app} up
 # An app for this one time, and no change of what is the default.
 once	list	[this time|for now|just this once|this once|just for now|just once|just for today|for today|for this|for this one|instead|today|only this time|for once|just this time|one time|only today]
 open.app	say	[let's use|use|i'll use|open|launch|start|run|let me use|i want to use|go with|let's go with|let's try|try|i'd like to use|i want|open up|give me] (my|the) {app} <once>
@@ -802,8 +850,9 @@ app.find	say	[search|look|browse|find] (for|through|in) (a|the|some|all|all the)
 app.find	say	[install|download and install|add] [something|some software|some more software|a piece of software|stuff|some stuff]
 app.find	may	[i want to|i need to|i'd like to|let me|how can i|how do i|can i] [install|add] [a package|packages|something|some software|stuff|a piece of software]
 app.find	may	[list|show|show me|see] (me) (all|all the|the) packages (that) (i can install|there are|to install)
-app.aur	say	[install|get|add|download] (me) (a|an|some|something) (package|app|software|program|packages) [from|in|out of] (the) aur
-app.aur	say	[search|browse|look in|look through|open|show me] the aur (for) (a|an|some) (package|packages|app|software)
+app.aur	say	[install|add|download] (me) (a|an|some|something) (package|app|software|program|packages) [from|out of] (the) aur
+app.aur	say	[browse|open|show me|show|list|see] (the|all|all the) aur (packages|package list|apps)
+app.aur	may	[i want|i need|get me|get] (a|an|some|something) (package|app|software|program|packages) from (the) aur
 app.aur	say	[install|add|get] (me) (a|an|some) aur [package|packages|app|apps|program|software]
 unwanted	list	[i don't use|i don't need|i don't need anymore|i never use|i don't want|i don't use anymore|i no longer use|i no longer need|i don't like|i installed|completely|for good]
 app.drop	say	[uninstall|deinstall|remove|delete|get rid of] (me) [a|an|one|some|one of my|one of the] [app|program|application|package|software|apps|programs|packages|applications] (that) (<unwanted>)
@@ -813,10 +862,11 @@ app.drop	say	[uninstall|deinstall] [something|things|stuff|some things|an app or
 app.drop	may	[i want to|i need to|i'd like to|let me|how can i|can i|help me|i have to] [uninstall|deinstall|remove|delete|get rid of] (a|an|one|some|the|one of my) [app|program|application|package|software|apps|programs|packages|applications] (that) (<unwanted>)
 app.drop	may	[there is|there's|i have] [an app|a program|some software] (that) i [want to|need to|want|need] [remove|uninstall|delete|get rid of|gone]
 open.folder	say	[open|open up|show|show me|browse|go to|take me to|look at|see] (my|the|all my) {folder=config} [dotfiles|dot files|config files|settings files]
-open.docker	say	[show|show me|list|see|open|open up|check|look at|manage|view|bring up] (me) (my|the|all|all my|all the) (running) docker (containers|images|container|images|volumes|app|dashboard|tui|stuff)
+open.docker	say	[show|show me|list|see|open|open up|check|look at|manage|view|bring up] (me) (my|the|all|all my|all the) (running) docker [containers|images|container|volumes|dashboard|tui|stuff]
 open.docker	say	[what|which] [docker containers|containers] are (running|up|there|on) (here|now|right now)
 open.docker	say	[open|show|list|check] (my|the) (running) containers
 open.docker	say	[open|launch|start|run|bring up] (the) lazydocker
+open.docker	may	[are|is] (any|there any|there) (docker) [containers|container] (running|up|on) (right now|now|here)
 open.docker	may	[lazydocker|docker containers|running containers|my containers]
 appified	list	[web app|webapp|site app|website app|pwa]
 site	list	[this site|this website|a site|a website|a web page|this page|this web page|some site|a page|some website|this webpage]
@@ -836,30 +886,37 @@ came	list	[preinstalled|pre-installed|default|included|built-in|built in|bundled
 those	list	[apps|programs|applications|software]
 app.preinstalled	say	[reinstall|restore|put back|bring back|get back|install|install again|add back] (me) (all|all the|all of the|the|my) <came> <those> (again|back)
 app.preinstalled	say	[reinstall|restore|put back|bring back|get back] (all|all the|the|my) <those> [that came with|from] omarchy
+app.preinstalled	say	[reinstall|restore|put back|bring back|get back|give me back] (all|all the|the) <those> (that) [omarchy came with|came with this desktop|were preinstalled|were there at first|were there at the start]
 app.preinstalled	may	[i want|i'd like|give me|get me|can i have|can i get] (all|all the|the) <came> <those> [back|again]
 app.bare	say	[remove|uninstall|delete|get rid of|clear out|throw out] (me) (all|all the|all of the|the|every|these|those) <came> [<those>|app|stuff]
 app.bare	say	[remove|uninstall|delete|get rid of|clear out|throw out] (all|all the|the) [<those>|stuff|bloat] [that came with|from] omarchy
-app.bare	may	[remove|get rid of|clear out] (all|all the|the) [bloat|bloatware]
+app.bare	may	[remove|get rid of|clear out|throw out|uninstall|delete] (all|all the|the) (omarchy) [bloat|bloatware]
 app.bare	may	[i want to|i'd like to|how do i|how can i|can i|let me] [remove|uninstall|delete|get rid of] (all|all the|all of the|the) <came> <those>
 web.remove	say	[remove|delete|uninstall|get rid of] (a|an|the|one of my|one of the|some|my|one) [<appified>|web apps|webapps|site apps]
+web.of	say	[make|turn] (the) {site} (into) [its own app|an app of its own|a real app|its own web app|a separate app]
+web.of	may	[i want|i'd like] (the) {site} [as|as if it were] (a|an) [web app|webapp|app of its own|app on its own|separate app]
 web.remove	may	[i want to|i need to|let me|how do i|how can i] [remove|delete|uninstall|get rid of] (a|an|the|one of my|one of the|some|my) [web app|web apps|webapp|webapps]
 tui.install	say	[install|add|make|create|put in|set up] (me) (a|an|another) (new) [terminal app|terminal program|tui|tui app|terminal application|command line app|console app] (to|in|as) (my|the|an) (launcher|apps|menu|app|app list)
 tui.remove	say	[remove|delete|uninstall|get rid of] (a|an|the|one of my) [terminal app|terminal program|tui|tui app|terminal application|command line app|console app] (from) (my|the) (launcher|apps|menu|app list)
 app.install	say	[install|download and install|set up|get and install] (me) (the|a) {app} (app|program|application|browser|editor|desktop app) (for me|on this computer|on my computer|on here|here|on this laptop|on this machine|on my laptop)
-app.install	say	[put|get|add|load] (the) {app} (app|program) [on|onto|to] [this computer|my computer|this laptop|my laptop|this machine|here|this pc|my pc|the computer]
+app.install	say	[put|add|load] (the) {app} (app|program) [on|onto|to] [this computer|my computer|this machine|my machine|this pc|my pc|the computer]
+app.install	may	get {app} [on|onto] [this computer|my computer|this machine|my machine|this pc|my pc|the computer]
 app.install	may	[i want to|i need to|i'd like to|let me|can i|can we|how do i|how can i|could you] [install|download|get|download and install] {app} (app|program) (on this computer|on my computer|here|on here|on this laptop)
 app.install	may	download (the) {app} (app|program|application)
 app.look_up	may	[install|download and install] {text}
-app.look_up	may	[install|download and install] (the|a) [package|program|app] (called|named) {text}
+app.look_up	say	[install|download and install|look for|look up|search for|find|find me|get me|get] (me) (the|a|an) [package|program|app|tool] [called|named] {text}
+app.look_up	say	[look for|search for|find|find me|is there] (a|an|the|some) [package|packages] [for|called|named|to|with] {text}
 # Files, text and what was copied, in more words.
 open.files	say	[let me|i want to|i need to|i'd like to|i wanna|can i|time to] [browse|look through|go through|look at|see|explore|check|manage|organize|organise|sort|dig through|view] (the|my|all my|some) [files|files and folders|folders|stuff on this computer]
 open.files	say	[browse|explore|manage|organize|organise|look through|sort through|dig through|view|see] (the|my|all my) [files|files and folders|folders|documents and files|file system|filesystem]
+open.files	may	[open|show|show me|where are|where is|where's] (all) my [stuff|files|own files|things]
 open.files	may	[what files|which files] [do i have|are there|are on here|have i got] (here|on this computer)
 open.folder	say	[can i|can you|could you|let me|i want to|i need to] [open|open up|see|browse|view|show|look at] (my|the) {folder} (folder|directory) (in|with|using) (the) (files|file manager|file browser)
 open.folder	say	[open|open up|show|show me|browse|browse to|go to|view|see|take me to|look at|look in|look into|list|explore|bring up|pull up] (my|the|what's in) {folder} (folder|directory) (in|with|using) (the|my|a) [files|file manager|file browser|files app|file explorer|nautilus|folio]
 open.folder	say	[browse to|navigate to|explore] (my|the) {folder} (folder|directory)
 open.editor	may	[i need to|i want to|i have to|i'd like to|let me|i gotta|i must|time to|can i] [edit|write|type|type up|write up|change|work on] (up) (some|a|a bit of|a few|a few lines of|a piece of|something in a|a new|this|a quick) (text|words|lines|text file|plain text|document in text) (up|down) (real quick|quickly|now)
 open.editor	may	[i need to|i want to|i have to|let me|i gotta] [type|write] [something|some things|stuff|this] (up|down|out) (real quick|quickly|now)
+open.editor	may	[let me|i want to|i need to|i'd like to] [jot|note|scribble|write] (down) (some|a few|a bit of) [text|words|lines|thoughts|ideas|things] (down)
 open.editor	may	[somewhere|a place|something] to [edit|write|type] (some) text
 open.editor	may	[edit|write] (some|a bit of|a little) [text|plain text]
 open.editor	say	[open|start|launch|bring up|get me|give me] (a|an) (new|blank|empty) [text file|text document|note file|document to type in|page to type on]
