@@ -119,7 +119,8 @@ fn answered(request: &str, open: &Open, here: &Here) -> Option<Read> {
         // "At 10" is no answer of 10 minutes, and "in 10" none of 10 o'clock.
         let is_other = match slot {
             Slot::Length => ["at", "until", "till", "by"].contains(&first.as_str()),
-            Slot::Clock => ["in", "for"].contains(&first.as_str()),
+            // An alarm is "for 7" as well.
+            Slot::Clock => first == "in" || first == "for" && open.card.id != "wake.at",
             _ => false,
         };
         // "At what time?" and "60" is a slip, and not an hour.
@@ -590,6 +591,7 @@ mod tests {
             ("wake me tomorrow", "7:30", "wake.at 07:30 tomorrow"),
             ("wake me up early tomorrow", "at 5", "wake.at 05:00 tomorrow"),
             ("set an alarm for tomorrow", "tomorrow at 8", "wake.at 08:00 tomorrow"),
+            ("set an alarm for tomorrow", "for 8", "wake.at 08:00 tomorrow"),
             // A length for a time, and a time for a length.
             ("do not disturb for a while", "10", "quiet.for 10 minutes"),
             ("do not disturb for a while", "two", "quiet.for 2 minutes"),
