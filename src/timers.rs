@@ -201,6 +201,31 @@ fn clock_at(words: &[&str], now: Option<(u32, u32)>, unix: u64) -> Took {
     })
 }
 
+/// The new time for something that is set for `old`, in unix time. "8" alone is the 8
+/// o'clock that is nearest to it, in the morning or the evening.
+pub fn clock_near(words: &[&str], old: u64) -> Took {
+    const SAYS: &[&str] = &["tomorrow", "today", "tonight", "morning", "afternoon", "evening", "night", "noon", "midnight"];
+    let plain = clock(words);
+    let says = |word: &&str| SAYS.contains(word) || word.ends_with('m');
+    if words.iter().any(says) || !matches!(plain, Took::Yes(_)) {
+        return plain;
+    }
+    let ways: [&[&str]; 5] = [&["am"], &["pm"], &["tomorrow"], &["am", "tomorrow"], &["pm", "tomorrow"]];
+    let others = ways.iter().map(|way| clock(&[words, way].concat()));
+    let times = [plain].into_iter().chain(others).filter_map(|took| match took {
+        Took::Yes(time) => Some((time.id.parse::<u64>().ok()?, time)),
+        _ => None,
+    });
+    times.min_by_key(|(at, _)| at.abs_diff(old)).map_or(Took::No, |(_, time)| Took::Yes(time))
+}
+
+/// The name of a reminder by when it comes, such as "7:00 am", as `named` reads it.
+pub fn by_its_time(at: u64) -> Option<String> {
+    let minutes = minutes_to(at)? % DAY;
+    let (hour, half) = (minutes / 60, if minutes < DAY / 2 { "am" } else { "pm" });
+    Some(format!("{}:{:02} {half}", (hour + 11) % 12 + 1, minutes % 60))
+}
+
 /// What stands behind "me up", "wake up" or "get me up" in a slot. `None` if it
 /// does not start with one of these. "Get 5" and "be at 5" are none.
 fn waking<'a, 'b>(words: &'b [&'a str]) -> Option<&'b [&'a str]> {
@@ -1589,6 +1614,53 @@ mod tests {
 
         fn radios(&self) -> (bool, bool) {
             (self.wifi.get(), self.bluetooth.get())
+        }
+    }
+
+    #[test]
+    fn a_new_time_is_the_one_near_the_old_one() {
+        let day = u64::from(DAY) * 60;
+        let hour_of = |took: Took| match took {
+            Took::Yes(time) => minutes_to(time.id.parse().unwrap()).unwrap() / 60 % 24,
+            _ => panic!("no time"),
+        };
+        let id = |took: Took| match took {
+            Took::Yes(time) => time.id.parse::<u64>().unwrap(),
+            _ => panic!("no time"),
+        };
+        for (old, new, hour) in [
+            ("7 am", "8", 8),
+            ("7 pm", "8", 20),
+            ("11 am", "1", 13),
+            ("10 pm", "11", 23),
+            ("7 am", "half past 6", 6),
+            ("7 am", "8 pm", 20),
+        ] {
+            let old = id(clock(&old.split(' ').collect::<Vec<_>>()));
+            let new: Vec<&str> = new.split(' ').collect();
+            assert_eq!(hour_of(clock_near(&new, old)), hour, "{new:?}");
+            if new != ["8", "pm"] {
+                assert!(id(clock_near(&new, old)).abs_diff(old) < day / 4, "{new:?}");
+            }
+        }
+        assert!(matches!(clock_near(&["nord"], 0), Took::No));
+    }
+
+    #[test]
+    fn a_reminder_is_found_by_its_time() {
+        let now = journal::now();
+        for hours in 1..24 {
+            let one = |unit: &str, at: u64| Reminder {
+                unit: unit.into(),
+                message: "Wake up".into(),
+                minutes: 7,
+                at,
+            };
+            let at = (now / 60 + hours * 60) * 60;
+            let all = [one("a", now + 300), one("b", at + 20), one("c", at + 1200)];
+            let name = by_its_time(at).unwrap();
+            let found: Vec<String> = named(&name, &all).into_iter().map(|one| one.unit).collect();
+            assert_eq!(found, ["b"], "{name}");
         }
     }
 

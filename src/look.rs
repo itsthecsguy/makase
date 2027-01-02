@@ -454,6 +454,7 @@ mod tests {
             back: Vec::new(),
             setup: false,
             window: None,
+            did: Vec::new(),
             failed: 0,
         };
         journal::record_applied(&kit.paths, entry, &[]).unwrap();

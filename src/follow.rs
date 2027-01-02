@@ -21,9 +21,23 @@ pub enum Follow {
     Card(&'static str, Vec<Value>),
     /// Words to read.
     Say(&'static str),
+    /// A card with one slot, and the words for it. Only the desktop knows whether
+    /// they are a value, such as the name of a sound output.
+    Words(&'static str, Vec<String>),
+    /// The sound outputs besides this one.
+    Others(String),
+    /// The size or the rate of the screen next to the one it has, up or down.
+    Next(&'static str, bool),
 }
 
 const BACK: &str = "To reverse the last change, type undo.";
+const STAYS: &str = "It stays that way. To reverse it, type undo.";
+const ONE_WAY: &str = "The last change has no other way. To reverse it, type undo.";
+const SCREEN_STAYS: &str = "A change of the screen stays only when you keep it within 15 seconds. After that, ask for it again.";
+const WHICH_TIME: &str = "Type the new time, such as \"make it 8\" or \"10 minutes later\".";
+const NO_LATER: &str = "Do not disturb starts at once and cannot wait. For how long it lasts, type \"for 10 minutes\".";
+/// The reminder that was set last, as `Slot::Reminder` has it.
+const LAST: &str = "last";
 
 /// The answer to "put it back how it was", which names nothing for the model.
 /// It needs no plan before it, as the change may be from another day.
@@ -261,6 +275,19 @@ fn timed(said: &[String], last: &[Action]) -> Option<Follow> {
         .take_while(|word| ["make", "it", "that", "set", "to", "change", "only", "for", "in", "about"].contains(word))
         .count();
     let rest = &words[leads..];
+    // A shutdown comes in 10 minutes. Do not disturb would start then.
+    if words[..leads].contains(&"in") && long == "quiet.for" && matches!(timers::length(rest), Took::Yes(_)) {
+        return Some(Follow::Say(NO_LATER));
+    }
+    // "Make it 11" after "shut down at 10pm" is an hour too.
+    if let (Some(old), [digits]) = (set_for(last), rest) {
+        if digits.parse::<u32>().is_ok_and(|hour| (1..24).contains(&hour)) {
+            return match timers::clock_near(rest, old) {
+                Took::Yes(value) => Some(Follow::Card(until, vec![value])),
+                _ => None,
+            };
+        }
+    }
     // "Make it 40" is about the same minutes, and "at 10" is a time of day.
     let minutes = |digits: &str| (*last != Action::Cmd { argv: on.clone() } && digits.bytes().all(|byte| byte.is_ascii_digit())).then(|| format!("{digits} minutes"));
     let length = match rest {
@@ -269,11 +296,244 @@ fn timed(said: &[String], last: &[Action]) -> Option<Follow> {
     };
     let value = match (length, rest) {
         (Took::Yes(value), _) => return Some(Follow::Card(long, vec![value])),
-        (_, ["until" | "till" | "at" | "by", rest @ ..]) => timers::clock(rest),
+        (_, ["until" | "till" | "at" | "by", rest @ ..]) => match set_for(last) {
+            Some(old) => timers::clock_near(rest, old),
+            None => timers::clock(rest),
+        },
         _ => return None,
     };
     match value {
         Took::Yes(value) => Some(Follow::Card(until, vec![value])),
+        _ => None,
+    }
+}
+
+/// The time of day that the last change was for, in unix time.
+fn set_for(action: &Action) -> Option<u64> {
+    let Action::Do { card, with, .. } = action else { return None };
+    let is_clock = card.ends_with("_until") || card.ends_with("_at") || ["wake.at", "timer.move"].contains(&card.as_str());
+    with.first().filter(|_| is_clock)?.parse().ok()
+}
+
+/// How an alarm or a reminder that was just set goes on: at another time, or not at
+/// all. It is changed by the cards for one that is set, and the plan says which.
+fn reminded(said: &[String], last: &[Action]) -> Option<Follow> {
+    let [last] = last else { return None };
+    let now = journal::now();
+    // When it comes, if that is known, and how many minutes were asked for.
+    let (old, asked) = match last {
+        Action::Do { card, .. } if ["wake.at", "timer.move"].contains(&card.as_str()) => (set_for(last), None),
+        Action::Do { card, with, .. } if card == "timer.reset" => (None, with.first()?.parse::<u64>().ok().map(|seconds| seconds / 60)),
+        Action::Do { card, .. } if ["timer.more", "timer.longer", "timer.shorter", "timer.again"].contains(&card.as_str()) => (None, None),
+        Action::Cmd { argv } if argv[0] == "reminder" => (None, Some(argv.get(1)?.parse::<u64>().ok()?)),
+        _ => return None,
+    };
+    // One that came is set no more, and the last one is another.
+    if old.is_some_and(|old| old <= now) {
+        return None;
+    }
+    // An alarm is the one at its time. Somebody may have taken it out by hand, and
+    // the last one is another then.
+    // "In 20 minutes" comes in the middle of a minute, and no clock shows that.
+    let name = old.filter(|old| old % 60 == 0).and_then(timers::by_its_time).unwrap_or(LAST.into());
+    let which = || Value {
+        id: name.clone(),
+        says: name.clone(),
+    };
+    let words: Vec<&str> = said.iter().map(String::as_str).collect();
+    let small = ["it", "that", "this", "off", "the", "alarm", "reminder"];
+    let (first, rest) = words.split_first()?;
+    let is_end = match *first {
+        "cancel" | "stop" | "delete" | "remove" | "drop" | "clear" | "end" => true,
+        "turn" | "switch" | "call" => rest.contains(&"off"),
+        "off" => rest.is_empty(),
+        _ => false,
+    };
+    if is_end && rest.iter().all(|word| small.contains(word)) {
+        return Some(Follow::Card("timer.stop", vec![which()]));
+    }
+    if let Some(more) = by_more(&words).filter(|more| *more != 0) {
+        let card = if more > 0 { "timer.longer" } else { "timer.shorter" };
+        return match timers::length(&[&more.abs().to_string(), "minutes"]) {
+            Took::Yes(value) => Some(Follow::Card(card, vec![value, which()])),
+            _ => Some(Follow::Say("That can be from 1 minute to 24 hours.")),
+        };
+    }
+    let bare: Vec<&str> = words.iter().copied().filter(|word| !["a", "bit", "little", "make", "it"].contains(word)).collect();
+    if let ["later" | "earlier" | "sooner" | "more" | "less" | "longer" | "shorter"] = bare[..] {
+        return Some(Follow::Say(WHICH_TIME));
+    }
+    let leads = words
+        .iter()
+        .take_while(|word| ["make", "it", "that", "set", "to", "change", "move", "only", "for", "in", "about", "at", "by", "until"].contains(word))
+        .count();
+    let rest = &words[leads..];
+    let is_number = matches!(rest, [digits] if digits.len() < 4 && digits.bytes().all(|byte| byte.is_ascii_digit()));
+    // "In 20 minutes" goes on with minutes, and one for 15:00 was turned into
+    // minutes that nobody says.
+    let counts = old.is_none() && asked.is_none_or(|minutes| minutes <= 90 && minutes % 5 == 0);
+    let length = match rest {
+        [digits] if is_number && counts => timers::length(&[*digits, "minutes"]),
+        _ if is_number => Took::No,
+        rest => timers::length(rest),
+    };
+    if let Took::Yes(value) = length {
+        return Some(Follow::Card("timer.reset", vec![value, which()]));
+    }
+    match timers::clock_near(rest, old.or(asked.map(|minutes| now + minutes * 60)).unwrap_or(now)) {
+        Took::Yes(value) => Some(Follow::Card("timer.move", vec![value, which()])),
+        _ => None,
+    }
+}
+
+/// What words without a value want of the last change.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Step {
+    /// The same once more: "more", "again".
+    On,
+    /// A step back: "a bit less", "too much".
+    Back,
+    Bigger,
+    Smaller,
+    /// "The other way".
+    Other,
+}
+
+fn step(said: &[String]) -> Option<Step> {
+    const SMALL: &[&str] = &[
+        "make", "it", "a", "bit", "little", "tad", "even", "still", "much", "slightly", "somewhat", "that", "that's", "thats", "it's", "its", "is", "one", "step", "size",
+    ];
+    let line = said.join(" ");
+    let line = line.strip_suffix(" around").or(line.strip_suffix(" round")).unwrap_or(&line);
+    match line {
+        "too much" | "that's too much" | "thats too much" | "not so much" | "not that much" | "back a bit" => return Some(Step::Back),
+        "other way" | "the other way" | "the opposite" | "opposite" | "the opposite way" | "the other direction" | "other direction" | "turn it the other way" => {
+            return Some(Step::Other)
+        }
+        "not enough" | "keep going" | "once more" | "one more time" | "same again" | "do that again" | "do it again" => return Some(Step::On),
+        _ => {}
+    }
+    let rest: Vec<&str> = said.iter().map(String::as_str).filter(|word| !SMALL.contains(word)).collect();
+    Some(match rest[..] {
+        ["more" | "further" | "again"] | ["some", "more"] => Step::On,
+        ["less"] => Step::Back,
+        ["bigger" | "larger"] | ["too", "small" | "tiny"] | ["not", "big", "enough"] => Step::Bigger,
+        ["smaller"] | ["too", "big" | "large" | "huge"] | ["not", "small", "enough"] => Step::Smaller,
+        _ => return None,
+    })
+}
+
+/// Cards that turn each other around. The first ten go on in steps.
+const PAIRS: &[(&str, &str)] = &[
+    ("cursor.bigger", "cursor.smaller"),
+    ("window.bigger", "window.smaller"),
+    ("window.wider", "window.narrower"),
+    ("window.taller", "window.shorter"),
+    ("window.left", "window.right"),
+    ("window.up", "window.down"),
+    ("window.full", "window.unfull"),
+    ("window.float", "window.tile"),
+    ("window.pin", "window.unpin"),
+    ("window.glass", "window.solid"),
+    ("window.beside", "window.stacked"),
+    ("window.split", "window.split"),
+    ("ws.next", "ws.prev"),
+];
+
+/// How a change goes on that Makase made itself: the cursor, the screen, the sound
+/// output and the window.
+fn deeds(said: &[String], last: &[Action]) -> Option<Follow> {
+    let (card, with) = match last {
+        [Action::Do { card, with, .. }] => (card.as_str(), with.first()),
+        // It does not say which output it went to.
+        [Action::Cmd { argv }] if *argv == ["audio", "output", "switch"] => ("sound.next", None),
+        _ => return None,
+    };
+    let card_of = |card: &'static str| Some(Follow::Card(card, Vec::new()));
+    let step = step(said);
+    let other = PAIRS.iter().find_map(|(one, other)| {
+        if *one == card {
+            Some((*one, *other))
+        } else {
+            (*other == card).then_some((*other, *one))
+        }
+    });
+    match (step, other) {
+        (Some(Step::Bigger), _) if card.starts_with("cursor.") => return card_of("cursor.bigger"),
+        (Some(Step::Smaller), _) if card.starts_with("cursor.") => return card_of("cursor.smaller"),
+        (Some(Step::On), _) if card == "cursor.set" => return card_of("cursor.bigger"),
+        (Some(Step::Back), _) if card == "cursor.set" => return card_of("cursor.smaller"),
+        (Some(Step::Other), Some((_, other))) => return card_of(other),
+        (Some(step @ (Step::On | Step::Back)), Some((same, other))) if cards::find(same).is_some_and(|card| [Way::Up, Way::Down].contains(&card.way)) => {
+            return card_of(if step == Step::On { same } else { other });
+        }
+        _ => {}
+    }
+    const LEADS: &[&str] = &[
+        "make", "it", "that", "set", "to", "the", "use", "try", "put", "move", "play", "send", "switch", "change", "back", "go", "with", "on", "at", "in", "turn", "through",
+        "from", "over", "my",
+    ];
+    let rest = &said[said.iter().take_while(|word| LEADS.contains(&word.as_str())).count()..];
+    let words: Vec<&str> = rest.iter().map(String::as_str).collect();
+    let about = |card, lead: &str| (!rest.is_empty()).then(|| Follow::Words(card, [&[lead.to_string()], rest].concat()));
+    match card {
+        "cursor.bigger" | "cursor.smaller" | "cursor.set" => {
+            let number = words.iter().filter(|word| !["size", "pixels", "px"].contains(word)).collect::<Vec<_>>();
+            let [number] = number[..] else { return None };
+            let number = number.trim_end_matches("px").parse::<i64>().ok()?.to_string();
+            Some(Follow::Words("cursor.set", vec![number]))
+        }
+        "sound.output" | "sound.next" => {
+            let is_other = matches!(words[..], ["other"] | ["other", "one" | "output" | "speaker" | "device"]) || step == Some(Step::Other);
+            match with {
+                Some(name) if is_other => Some(Follow::Others(name.clone())),
+                None if is_other => card_of("sound.next"),
+                _ if matches!(words[..], ["next"] | ["next", "one" | "output"] | ["another" | "different", "one"]) => card_of("sound.next"),
+                _ => about("sound.output", "on"),
+            }
+        }
+        "screen.turn" => {
+            let turn = match (step, with?.as_str()) {
+                (Some(Step::Other), "90") => "right",
+                (Some(Step::Other), "270") => "left",
+                (Some(Step::Other), "0") => "upside down",
+                (Some(Step::Other), _) => "upright",
+                (Some(_), _) => return None,
+                (None, _) => return about("screen.turn", "to"),
+            };
+            Some(Follow::Words("screen.turn", vec![turn.into()]))
+        }
+        "screen.size" | "screen.rate" => {
+            let (card, lead) = if card == "screen.size" {
+                ("screen.size", "resolution")
+            } else {
+                ("screen.rate", "rate")
+            };
+            match (step, &words[..]) {
+                (Some(Step::On | Step::Bigger), _) | (_, ["higher" | "faster"]) => Some(Follow::Next(card, true)),
+                (Some(Step::Back | Step::Smaller), _) | (_, ["lower" | "slower"]) => Some(Follow::Next(card, false)),
+                (Some(Step::Other), _) => None,
+                _ => about(card, lead),
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Words that leave the last change as it is, take it back, or turn around what has
+/// no other way. Without an answer here they are about the window in use.
+fn settled(said: &[String], last: &[Action]) -> Option<Follow> {
+    let is_screen = matches!(last, [Action::Do { card, .. }] if ["screen.size", "screen.rate", "screen.turn"].contains(&card.as_str()));
+    let line = said.join(" ");
+    const AS_IT_IS: &[&str] = &["", " like that", " like this", " that way", " this way", " as it is"];
+    let keeps = ["keep it", "keep this", "keep that", "leave it"]
+        .iter()
+        .any(|what| line.strip_prefix(what).is_some_and(|rest| AS_IT_IS.contains(&rest)));
+    match line.as_str() {
+        _ if keeps || line == "keep" => Some(Follow::Say(if is_screen { SCREEN_STAYS } else { STAYS })),
+        "cancel" | "cancel it" | "cancel that" | "cancel this" | "take it back" | "switch back" | "switch it back" => Some(Follow::Say(BACK)),
+        "no" | "nope" if is_screen => Some(Follow::Say(BACK)),
+        _ if step(said) == Some(Step::Other) => Some(Follow::Say(ONE_WAY)),
         _ => None,
     }
 }
@@ -369,19 +629,24 @@ fn same_for(said: &[String], last: &[Action]) -> Option<String> {
     (!thing.iter().any(|word| NONE.contains(word))).then(|| format!("{verb} {}", thing.join(" ")))
 }
 
+/// What "it" is after a change of the bar or the dock.
+pub fn thing(last: &[Action]) -> Option<&'static str> {
+    let [Action::Cmd { argv }] = last else { return None };
+    match argv[0].as_str() {
+        "bar" => Some("the bar"),
+        "dock" => Some("the dock"),
+        _ if *argv == Switch::Bar.spelled(true) || *argv == Switch::Bar.spelled(false) => Some("the bar"),
+        _ => None,
+    }
+}
+
 /// "Hide it" and "make it transparent" after a change of the bar, with the bar named.
 /// The words alone are about the window in use.
 pub fn named(text: &str, last: &[Action]) -> Option<String> {
     if let Some(order) = same_for(&bare(text), last) {
         return Some(order);
     }
-    let [Action::Cmd { argv }] = last else { return None };
-    let thing = match argv[0].as_str() {
-        "bar" => "the bar",
-        "dock" => "the dock",
-        _ if *argv == Switch::Bar.spelled(true) || *argv == Switch::Bar.spelled(false) => "the bar",
-        _ => return None,
-    };
+    let thing = thing(last)?;
     let said = bare(text);
     let is_it = |word: &String| ["it", "that"].contains(&word.as_str());
     (said.len() <= 6 && said.iter().filter(|word| is_it(word)).count() == 1)
@@ -412,6 +677,40 @@ pub fn turns(actions: &[Action]) -> bool {
     })
 }
 
+/// What the journal keeps of a change, so that a box that is opened again can go on
+/// from it. Nothing is kept of one that has words of the user in it, such as a name or
+/// an address, and nothing of one about a window. A reminder is kept without its text,
+/// as the one that was set last.
+pub fn kept(actions: &[Action]) -> Vec<Action> {
+    let plain = |action: &Action| match action {
+        Action::Cmd { argv } if argv[0] == "reminder" => argv
+            .get(1)
+            .filter(|minutes| minutes.parse::<u32>().is_ok())
+            .map(|_| Action::Cmd { argv: argv[..2].to_vec() }),
+        Action::Cmd { argv } => {
+            let is_plain = ["audio", "brightness", "display", "bar", "dock", "toggle", "bluetooth"].contains(&argv[0].as_str()) || switch::of(argv).is_some();
+            is_plain.then(|| action.clone())
+        }
+        Action::Set { .. } => Some(action.clone()),
+        Action::Do { card, with, on } if ["timer.move", "timer.reset", "timer.longer", "timer.shorter", "timer.more", "timer.again"].contains(&card.as_str()) => {
+            let mut with = with.clone();
+            *with.last_mut()? = LAST.into();
+            Some(Action::Do {
+                card: card.clone(),
+                with,
+                on: on.clone(),
+            })
+        }
+        Action::Do { card, .. } => {
+            let is_plain = ["cursor.", "screen.", "sound.", "wake.", "quiet.", "power."].iter().any(|start| card.starts_with(start));
+            is_plain.then(|| action.clone())
+        }
+        _ => None,
+    };
+    let all: Option<Vec<Action>> = actions.iter().map(plain).collect();
+    all.filter(|_| crate::plan::changes(actions) < 2).unwrap_or_default()
+}
+
 /// What `text` asks for when `last` is what was just changed.
 pub fn follow(text: &str, last: &[Action]) -> Option<Follow> {
     let said = bare(text);
@@ -419,9 +718,23 @@ pub fn follow(text: &str, last: &[Action]) -> Option<Follow> {
     if last.is_empty() || last.len() > 1 && crate::plan::changes(last) > 1 || said.len() > 6 {
         return None;
     }
+    let next = timed(&said, last).or_else(|| reminded(&said, last)).or_else(|| deeds(&said, last));
+    // "Keep it" is no name of a sound output, so the words that may be one come last.
+    let is_open = matches!(&next, Some(Follow::Words(..))) && step(&said).is_none();
+    let (next, open) = if is_open { (None, next) } else { (next, None) };
+    next.or_else(|| changed(&said, last)).or_else(|| settled(&said, last)).or(open)
+}
+
+/// The same for a command or a setting.
+fn changed(said: &[String], last: &[Action]) -> Option<Follow> {
     let line = said.join(" ");
-    if let Some(next) = timed(&said, last) {
-        return Some(next);
+    // "Make it bigger" is about the text or the gaps, and not about the window. No
+    // volume is big.
+    let is_big = |action: &Action| value(action).is_some_and(|now| !now.ends_with('%'));
+    if let (Some(step @ (Step::Bigger | Step::Smaller)), true) = (step(said), last.iter().all(is_big)) {
+        if let Some(next) = all(last, |action| beyond(action, step == Step::Bigger)) {
+            return Some(next);
+        }
     }
     match line.as_str() {
         "back to how it was" | "go back" | "put it back" | "back to normal" | "change it back" | "never mind" | "nevermind" | "back" | "i don't like it" | "i dont like it"
@@ -454,6 +767,15 @@ pub fn follow(text: &str, last: &[Action]) -> Option<Follow> {
                 let now = value(action)?;
                 // On and off are not more or less of anything.
                 let flip = line.contains("other way") || line.contains("opposite");
+                // "Left" has an other side, and so has a switch.
+                if let Some((one, other)) = SIDES.chunks(2).map(|pair| (pair[0], pair[1])).find(|(one, other)| flip && [*one, *other].contains(&now)) {
+                    return with(action, if now == one { other } else { one });
+                }
+                if let (true, Action::Cmd { argv }) = (flip, action) {
+                    if let Some((switch, on)) = switch::of(argv) {
+                        return Some(Action::Cmd { argv: switch.spelled(!on) });
+                    }
+                }
                 if let Some(next) = beyond(action, false).filter(|_| !flip) {
                     return Some(next);
                 }
@@ -566,7 +888,7 @@ mod tests {
         ] {
             assert_eq!(follow(text, std::slice::from_ref(&last)), Some(Follow::Actions(vec![next])), "{text}");
         }
-        for (last, text) in [(set("audio.volume", "30%"), "again"), (cmd("reminder 10"), "more"), (cmd("theme set Nord"), "bigger")] {
+        for (last, text) in [(set("audio.volume", "30%"), "again"), (cmd("theme set Nord"), "bigger")] {
             assert_eq!(follow(text, &[last]), None, "{text}");
         }
     }
@@ -619,6 +941,201 @@ mod tests {
             assert!(!next(text, later()).starts_with("power.keep") || text == "end", "{text}");
         }
         assert_eq!(next("for an hour", cmd("bar position left")), "None");
+    }
+
+    fn deed(card: &str, with: &[&str]) -> Action {
+        Action::Do {
+            card: card.into(),
+            with: with.iter().map(|value| value.to_string()).collect(),
+            on: None,
+        }
+    }
+
+    /// What comes of it, short enough for a table.
+    fn then(text: &str, last: Action) -> String {
+        match follow(text, &[last]) {
+            Some(Follow::Card(card, values)) => [card].into_iter().chain(values.iter().map(|value| value.id.as_str())).collect::<Vec<_>>().join(" "),
+            Some(Follow::Words(card, words)) => format!("{card}? {}", words.join(" ")),
+            Some(Follow::Others(name)) => format!("not {name}"),
+            Some(Follow::Next(card, up)) => format!("{card} {}", if up { "up" } else { "down" }),
+            Some(Follow::Say(says)) => says.into(),
+            other => format!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_cursor_goes_on() {
+        let (bigger, smaller) = (|| deed("cursor.bigger", &[]), || deed("cursor.smaller", &[]));
+        let forty = || deed("cursor.set", &["40"]);
+        for (last, text, want) in [
+            (bigger(), "more", "cursor.bigger"),
+            (bigger(), "even bigger", "cursor.bigger"),
+            (bigger(), "make it a bit bigger", "cursor.bigger"),
+            (bigger(), "a bit less", "cursor.smaller"),
+            (bigger(), "that's too big", "cursor.smaller"),
+            (bigger(), "the other way", "cursor.smaller"),
+            (bigger(), "make it 32", "cursor.set? 32"),
+            (bigger(), "no, 48px", "cursor.set? 48"),
+            (bigger(), "cancel it", BACK),
+            (bigger(), "keep it", STAYS),
+            (smaller(), "a bit more", "cursor.smaller"),
+            (smaller(), "too small", "cursor.bigger"),
+            (forty(), "more", "cursor.bigger"),
+            (forty(), "less", "cursor.smaller"),
+            (forty(), "the other way", ONE_WAY),
+        ] {
+            assert_eq!(then(text, last), want, "{text}");
+        }
+        for text in ["louder", "left", "make it nicer", "turn it off"] {
+            assert_eq!(then(text, bigger()), "None", "{text}");
+        }
+    }
+
+    #[test]
+    fn the_sound_output_goes_on() {
+        let tv = || deed("sound.output", &["hdmi"]);
+        for (text, want) in [
+            ("the other one", "not hdmi"),
+            ("no, use the other one", "not hdmi"),
+            ("the other way", "not hdmi"),
+            ("the next one", "sound.next"),
+            ("no, the bath speaker", "sound.output? on bath speaker"),
+            ("back to the headphones", "sound.output? on headphones"),
+            ("switch back", BACK),
+            ("go back", BACK),
+            ("keep it", STAYS),
+        ] {
+            assert_eq!(then(text, tv()), want, "{text}");
+        }
+        assert_eq!(then("the other one", cmd("audio output switch")), "sound.next");
+    }
+
+    #[test]
+    fn an_alarm_and_a_reminder_go_on() {
+        // It comes an hour from now, whatever that is on the clock.
+        let hour = (journal::now() / 60 + 60) * 60;
+        let wake = || deed("wake.at", &[&hour.to_string()]);
+        let at = timers::by_its_time(hour).unwrap();
+        for (last, text, want) in [
+            (wake(), "cancel it", "timer.stop last"),
+            (wake(), "turn it off", "timer.stop last"),
+            (wake(), "delete that", "timer.stop last"),
+            (wake(), "half an hour later", "timer.longer 1800 last"),
+            (wake(), "15 minutes earlier", "timer.shorter 900 last"),
+            (wake(), "make it in 20 minutes", "timer.reset 1200 last"),
+            (wake(), "a bit more", WHICH_TIME),
+            (wake(), "later", WHICH_TIME),
+            (wake(), "keep it", STAYS),
+            (cmd("reminder 20 tea"), "make it 30", "timer.reset 1800 last"),
+            (cmd("reminder 20 tea"), "cancel it", "timer.stop last"),
+            (deed("timer.reset", &["1800", "last"]), "make it 40", "timer.reset 2400 last"),
+            (deed("wake.at", &["1000"]), "cancel it", BACK),
+            (deed("wake.at", &[&(hour + 7).to_string()]), "cancel it", "timer.stop last"),
+        ] {
+            let want = if last == wake() { want.replace(" last", &format!(" {at}")) } else { want.into() };
+            assert_eq!(then(text, last), want, "{text}");
+        }
+        for (last, text) in [
+            (wake(), "make it 8"),
+            (wake(), "half past 6"),
+            (wake(), "no, at 7:30"),
+            (cmd("reminder 137 tea"), "make it 8"),
+        ] {
+            let said = then(text, last);
+            assert!(said.starts_with("timer.move ") && [" last", &at].iter().any(|end| said.ends_with(end)), "{text}: {said}");
+        }
+        for text in ["turn it up", "cancel my meeting", "make it 99"] {
+            assert_eq!(then(text, wake()), "None", "{text}");
+        }
+    }
+
+    #[test]
+    fn a_shutdown_at_ten_moves_to_eleven() {
+        let soon = (journal::now() + 3600).to_string();
+        assert!(then("make it 11", deed("power.later_at", &[&soon])).starts_with("power.later_at "));
+        assert!(then("make it 8", deed("quiet.for_until", &[&soon])).starts_with("quiet.for_until "));
+        assert_eq!(then("make it 11", deed("power.later", &["1200"])), "power.later 660");
+        // This is when it would start, and not how long it lasts.
+        assert_eq!(then("in 10 minutes", deed("quiet.for", &["3600"])), NO_LATER);
+        assert_eq!(then("for 10 minutes", deed("quiet.for", &["3600"])), "quiet.for 600");
+    }
+
+    #[test]
+    fn the_screen_goes_on() {
+        let (size, rate) = (|| deed("screen.size", &["1920x1080"]), || deed("screen.rate", &["60.00"]));
+        let turn = |to: &str| deed("screen.turn", &[to]);
+        for (last, text, want) in [
+            (size(), "make it 1440p", "screen.size? resolution 1440p"),
+            (size(), "more", "screen.size up"),
+            (size(), "a bit less", "screen.size down"),
+            (size(), "the other way", ONE_WAY),
+            (size(), "keep it", SCREEN_STAYS),
+            (size(), "cancel it", BACK),
+            (size(), "no", BACK),
+            (rate(), "make it 144", "screen.rate? rate 144"),
+            (rate(), "higher", "screen.rate up"),
+            (turn("90"), "the other way", "screen.turn? right"),
+            (turn("270"), "no, the other way around", "screen.turn? left"),
+            (turn("180"), "the other way", "screen.turn? upright"),
+            (turn("90"), "no, right", "screen.turn? to right"),
+        ] {
+            assert_eq!(then(text, last), want, "{text}");
+        }
+    }
+
+    #[test]
+    fn the_other_way_is_about_the_last_change() {
+        for (last, want) in [
+            (cmd("bar position left"), cmd("bar position right")),
+            (cmd("audio input muted on"), cmd("audio input muted off")),
+            (
+                Action::Cmd {
+                    argv: Switch::Speakers.spelled(true),
+                },
+                Action::Cmd {
+                    argv: Switch::Speakers.spelled(false),
+                },
+            ),
+        ] {
+            assert_eq!(follow("the other way", &[last]), Some(Follow::Actions(vec![want])));
+        }
+        for (last, want) in [
+            (deed("window.bigger", &[]), "window.smaller"),
+            (deed("window.split", &[]), "window.split"),
+            (deed("window.close", &[]), ONE_WAY),
+            (set("general.gaps_in", "12"), ONE_WAY),
+            (cmd("theme set Nord"), ONE_WAY),
+        ] {
+            assert_eq!(then("the other way", last), want);
+        }
+        assert_eq!(then("more", deed("window.bigger", &[])), "window.bigger");
+        assert_eq!(then("more", deed("window.full", &[])), "None");
+        assert_eq!(follow("the other way", &[]), None);
+    }
+
+    #[test]
+    fn the_journal_keeps_what_a_box_can_go_on_from() {
+        for one in [
+            cmd("audio output volume raise"),
+            set("general.gaps_in", "5"),
+            deed("cursor.bigger", &[]),
+            deed("wake.at", &["7"]),
+        ] {
+            let one = [one];
+            assert_eq!(kept(&one), one);
+        }
+        let sam = deed("timer.move", &["1767200000", "sam"]);
+        assert_eq!(kept(&[sam]), [deed("timer.move", &["1767200000", LAST])]);
+        assert_eq!(kept(&[cmd("reminder 10 call-sam")]), [cmd("reminder 10")]);
+        for one in [
+            cmd("reminder show"),
+            deed("timer.stop", &["sam"]),
+            deed("open.search", &["a secret"]),
+            deed("window.close", &[]),
+        ] {
+            assert_eq!(kept(&[one]), []);
+        }
+        assert_eq!(kept(&[cmd("toggle nightlight on"), deed("cursor.bigger", &[])]), []);
     }
 
     #[test]
@@ -716,12 +1233,13 @@ mod tests {
             (cmd("theme set Nord"), "12"),
             (cmd("bar position top"), "off"),
             (cmd("bar position top"), "nord"),
-            (cmd("reminder 10"), "make it 20"),
             (cmd("display text size 14"), "make it 400"),
             (cmd("display text size 14"), "left"),
             (cmd("toggle nightlight on"), "turn it up"),
             (cmd("toggle nightlight on"), "too much"),
             (cmd("system lock"), "again"),
+            (cmd("theme set Nord"), "make it bigger"),
+            (set("audio.volume", "30%"), "make it bigger"),
             (cmd("bluetooth power off"), "turn off the bar"),
             (cmd("brightness display +10%"), "no more notifications"),
         ] {

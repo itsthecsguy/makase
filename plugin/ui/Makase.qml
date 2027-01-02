@@ -423,6 +423,14 @@ Item {
       else if (root.waitingSession) root.cancelWait()
       return
     }
+    if (event.event === "waits") {
+      const left = Number(event.left || 0)
+      if (!root.opened || root.keepId !== "" || root.backId !== "" || !(left > 0)) return
+      root.backId = String(event.id || "")
+      root.keepUntil = Date.now() + left * 1000
+      root.askToKeep()
+      return
+    }
     if (event.also) root.also = String(event.also)
     if (!root.waitingSession || event.seq !== root.requestSeq) return
     if (event.event === "skipped") {
@@ -1053,6 +1061,10 @@ Item {
     command: [root.binary, "session"]
     stdinEnabled: true
     onStarted: {
+      // A change of the screen that was made before the box closed may still wait to
+      // be kept. A binary that does not know the word answers under the same number,
+      // and no request has that one.
+      sessionProc.write(JSON.stringify({ op: "waits", seq: 0 }) + "\n")
       if (root.sessionSay === "") return
       sessionProc.write(root.sessionSay)
       root.sessionSay = ""

@@ -112,8 +112,13 @@ class Box:
         self.key(key, "\r", down=False)
 
     @property
-    def said(self):
+    def sent(self):
         return [json.loads(line) for line in plain(self.session.property("sent")) or []]
+
+    @property
+    def said(self):
+        """All but the word that each session starts with."""
+        return [line for line in self.sent if line["op"] != "waits"]
 
     @property
     def asked(self):
@@ -737,6 +742,20 @@ class BoxTest(unittest.TestCase):
         self.box.type("keep it")
         QTest.qWait(PAUSE)
         self.assertEqual(self.box.asked[-1]["text"], "keep it")
+
+    def test_a_box_opened_again_can_still_keep_a_change_of_the_screen(self):
+        self.assertEqual(self.box.sent, [{"op": "waits", "seq": 0}])
+        self.box.call("handleSession", json.dumps({"event": "waits", "id": "ab12", "left": 9, "seq": 0}))
+        self.assertEqual((self.see("backId"), self.see("backIn"), self.see("sessionFailed")), ("ab12", 9, False))
+        self.box.type("keep it")
+        QTest.qWait(PAUSE)
+        self.assertEqual(self.box.asked, [], "nothing is planned for it")
+        self.box.enter()
+        self.assertEqual(self.box.ran, ["keep ab12"])
+        # A binary that does not know the word says so, and the box goes on.
+        self.setUp()
+        self.box.call("handleSession", json.dumps({"event": "error", "message": "a line needs `op`", "seq": 0}))
+        self.assertEqual((self.see("backId"), self.see("sessionFailed"), self.see("headline")), ("", False, ""))
 
     def test_who_types_on_still_reads_that_it_goes_back(self):
         self.turned()
