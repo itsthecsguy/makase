@@ -1633,7 +1633,8 @@ mod tests {
         let way = desk.apply("quiet.for", &["3600"]).unwrap();
         assert!(!forget_lost(found.set, &desk.paths) && note_file(&desk.paths).exists());
         desk.undo(way).unwrap();
-        (desk.quiet.set(true), age(600));
+        desk.quiet.set(true);
+        age(600);
         assert!(forget_lost(lost(&desk, &desk.paths).unwrap().set, &desk.paths));
         assert_eq!(told(&desk), None, "it was said");
         // The user ended it by hand.
