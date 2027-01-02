@@ -146,7 +146,7 @@ fn closing(part: &Words) -> Option<usize> {
 fn close_all(part: &Words) -> Option<usize> {
     const SOME: &str =
         "else need needed use used using unused touched opened looked old older since yesterday ago don't dont haven't havent didn't didnt isn't isnt aren't arent not";
-    const NOT_ALL: &str = "except but other others workspace current focused active besides apart monitor screen minimized hidden";
+    const NOT_ALL: &str = "except but other others workspace current focused active besides apart monitor screen minimized hidden tab tabs";
     const BETWEEN: &str = "open opened running of the my these those them single this at once now please down up out";
     const WINDOWS: &str = "window windows app apps application applications program programs things thing stuff";
     let at = closing(part)?;

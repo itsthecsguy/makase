@@ -1506,7 +1506,7 @@ window.last	may	(go to|show me|bring up|bring forward|bring back) the window beh
 window.last	may	(go back to|bring back|show me) the last [thing|window|one] i [looked at|used|was in|had open|was using]
 window.last	may	(go back to|bring back|show me) the [thing|one] i had open (before|just now|a moment ago)
 window.stacked	may	[stacked|stack them|stack the windows]
-focus.app	may	get <my> {app} <win> back (up|again)
+focus.app	may	get <my> {app} <win> back up (again)
 focus.app	may	[where is|where's|find|show me|go to] the window with my {app} (in it|on it)
 app.here	may	[put|have|place] [<it>|<window>] next to <my> {app} <win>
 screen.apart	may	[stop|quit] [showing|sharing|mirroring|putting] (my|the|this) [screen|laptop|laptop screen|picture] on <beamers>

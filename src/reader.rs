@@ -880,6 +880,9 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
         }
         // "Too many tabs, close this one" is about a tab.
         "window.close" | "all.close" if words.iter().any(|word| ["tab", "tabs"].contains(word)) => Read::No,
+        // "Close the last one I opened" and "close the floating one" may be another.
+        "window.close" if words.contains(&"opened") && words.contains(&"last") => Read::No,
+        "window.close" if words.contains(&"floating") && !words.iter().any(|word| ["this", "that"].contains(word)) => Read::No,
         // "I closed the wrong window, bring it back" is about no minimized one.
         "window.restore" if words.iter().any(|word| ["closed", "close", "shut", "quit"].contains(word)) => Read::Out(WAS_CLOSED.into()),
         // "The white balance is wrong" is no theme.
@@ -8376,6 +8379,9 @@ open.search	may	look for {text}
             ("this song is bad, close this", "no"),
             ("the bar is ugly, hide this", "no"),
             ("too many tabs, close this one", "no"),
+            ("close the last one i opened", "no"),
+            ("close the floating one", "no"),
+            ("i closed the browser by mistake, can you get it back", "Open the browser Guess"),
             ("close every window i don't need", "no"),
             ("close everything else", "no"),
             ("go back to the other desktop where the recipe was", "Go back to the last workspace Guess"),
