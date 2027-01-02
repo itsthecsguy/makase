@@ -213,10 +213,12 @@ fn leaves_out(request: &str, card: Option<&str>) -> Option<Doubt> {
     } else if ["open.site", "open.address"].contains(&card.id) {
         // The browser decides whether it opens a tab or a window.
         let in_a_window = ["in a new window", "in a separate window", "in its own window", "in another window"];
-        return in_a_window
-            .iter()
-            .find(|place| request.to_lowercase().contains(*place))
-            .map(|place| Doubt::Left((*place).into()));
+        let left = in_a_window.iter().find(|place| request.to_lowercase().contains(*place));
+        // "How's the weather" asks, and a page that opens is no answer yet.
+        let asks = ["how", "hows", "how's", "what", "whats", "what's", "will", "is", "when", "who", "why", "does"];
+        let first = request.split_whitespace().next().unwrap_or("").to_lowercase();
+        let asks = asks.contains(&first.as_str()).then_some(Doubt::Guess);
+        return left.map(|place| Doubt::Left((*place).into())).or(asks);
     } else if card.id == "reminders.clear" {
         // The plan is for every one of them.
         return guard::clears_more(request).then(|| Doubt::Left("only that one".into()));
