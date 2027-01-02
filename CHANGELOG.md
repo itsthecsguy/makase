@@ -7,9 +7,9 @@ Not released yet.
 Makase can now change the resolution, turn do not disturb on for a while, shut down later and answer questions about your computer. When a detail is missing, it asks, and the next thing you type is the answer. The model is still the one from 0.4.0, so the update downloads nothing.
 
 - **The screen.** "Set the resolution to 1080p", "1080p at 60 Hz", "rotate the screen to the left". The change goes back after 15 seconds unless you press Enter to keep it. Esc takes it back at once. It cannot be part of a list.
-- **Cursor and sound output.** "Make the cursor bigger", "play music on the TV", "switch to my headphones". The last two opened the sound panel in 0.7.0.
+- **Cursor, sound output and microphone.** "Make the cursor bigger", "play music on the TV", "switch to my headphones", "use the usb mic". The ones about sound opened the sound panel in 0.7.0.
 - **For a while, or later.** "Do not disturb for an hour", "do not disturb until 5pm", "shut down in 20 minutes", "don't shut down" and "wake me at 7". After you set do not disturb or a shutdown, "make it 2 hours" and "cancel it" are about that timer. "Notifications off for an hour" ends by itself now too. A restart or a logout ends the timers. A shutdown whose time passes while the computer sleeps does not happen.
-- **Reminders that are set.** "Add 5 minutes to the timer", "move the reminder to 6pm", "cancel the pasta timer" and "how long is left on the timer". If several fit, Makase names them. In 0.7.0 you could only clear all of them.
+- **Reminders that are set.** "Add 5 minutes to the timer", "move the reminder to 6pm", "cancel the pasta timer" and "how long is left on the timer". If several fit, Makase asks which one. "Cancel the timer" ends whatever is set, a shutdown or an alarm too, and undo sets it again. "What timers do I have" lists all of them. In 0.7.0 you could only clear all reminders.
 - **Timers in more words.** "Ping me in 40", "1h20 timer, render", "quarter to three", "timers for 5, 10 and 15 minutes". The plan says at what time the reminder comes.
 - **Two screens.** "Mirror my screen to the projector" and "don't mirror, extend it".
 - **The trash and airplane mode.** "Empty the trash" says how many files go and takes two Enters. "Airplane mode off" turns on only what was on before. In 0.7.0 it turned on both Wi-Fi and Bluetooth.
@@ -17,6 +17,9 @@ Makase can now change the resolution, turn do not disturb on for a while, shut d
 - **Makase asks for what is missing.** "Rotate the screen" gets "Which way?", and "do not disturb for a while" gets "For how long?". In 0.7.0 the second one turned it on with no end. The next thing you type may be the answer, such as "left" or "two hours". The words of the question are selected, so you can type right over them.
 - **What it cannot do.** "Mute everyone in the meeting" and "make the font on slide 4 bigger" get one sentence that says so, and no plan.
 - **Longer lists.** "Open firefox and set the gaps to 12" works, and so do other lists that mix what Makase reads by itself with what the model reads. A part that nothing reads is named, and the plan takes two Enters.
+- **Going on from a change.** After "make the cursor bigger" type "a bit less", after "wake me at 7" type "make it 8", and after "switch to my headphones" type "the other one". It works in a box you open again within five minutes, too.
+- **Undo keeps what you did by hand.** If you have set the theme, the font, the bar, the sound output or the cursor another way since, undo leaves it and says so. An exact volume and the window gaps still go back to the old value.
+- **The box comes back.** Omarchy starts its shell again for a new font, and the box used to be gone without a word. Now it comes back after a few seconds and says how it ended.
 - **When something is wrong.** "That's not what I wanted" tells you what the last change was and how to take it back. "My computer is slow" and "there is no sound" show where to look.
 
 What to know before you update:

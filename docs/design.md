@@ -182,6 +182,8 @@ The title of a window comes from an app or a web page. The box shows it on a lin
 
 Undo puts a window back to its size, place, screen, workspace and mode. It cannot tell whether the user moved the window in the meantime. If a window was closed since, undo says so once, and the rest of that change can still be undone.
 
+Minimizing works on Omarchy 4.5 only where the workspace floats. Elsewhere the box says so before Enter and what to type. On 4.6 it needs the dock to be on. The power panel opens only on a computer with a battery, and the box says that too.
+
 ### Opening things
 
 Apps come from their desktop files, as in Omarchy's own list. `src/data/nicknames.tsv` has 535 lines with what people call an app, and `src/opening.rs` takes a request for several things apart into names. An address is opened by `omarchy-launch-browser`, and a folder or a file by `xdg-open`. Each name or address is one argument of a program, so nothing in it reaches a shell. "Search for {text}" opens Google and "search youtube for {text}" opens YouTube. A search for the user's own files is refused, because Makase cannot do one.
@@ -203,6 +205,8 @@ A wrong one can leave the user with nothing to read, so the change goes back by 
 - "Mirror my screen" and "extend it" use Omarchy's command for the laptop screen.
 - The size of the text is for every window. When the request names one app, the plan says that the change is everywhere.
 - "Play music on the TV" switches the output that fits the name, and reads back which one is in use. If two fit, the box asks which one.
+- "Use the usb mic" and "they hear me through the webcam, use the headset mic" do the same for the microphone.
+- "This screen is a torch" dims it and "the screen is upside down" puts it upright. "Back to normal" is 70% for the brightness and 50% for the volume. Both numbers are a choice of ours.
 - `keep` says that it was too late when the timer is at work by then, whatever the screen shows at that moment.
 - If Makase is killed in the middle of a change, the screen goes back, but the journal may not know of it. A later undo then takes back the change before it.
 
@@ -249,6 +253,7 @@ One JSON object per line goes in and one event per line comes out. The events ar
 - A session only plans. It has no op that applies or undoes, and it refuses the typed undo phrasings. `makase apply` and `makase undo` stay processes of their own, started by Enter, because they must outlive the box.
 - A line may be 16 KB long. A longer one gets an error event and the session reads on from the next line.
 - The session ends on `quit`, when its input closes, or after 120 seconds with nothing to read. The box sends `quit` after 60 seconds without a request, which gives the model's memory back, and starts a new session with the next request.
+- A request and its further letters share one look at the desktop, for one second at most.
 - Before each request it looks at the list mark and at the model file's size and date. A new theme or font means new lists and a new grammar. A new model file is loaded after the same checksum test `ask` makes.
 - When the session ends, a command with [the limit of 10 seconds](#questions) that still runs is stopped with all it started, such as `df` on a network drive that is gone. That is so for SIGTERM too, which is how the box ends it. SIGKILL leaves such a command behind, and so does one without a limit, such as the list of Omarchy's commands.
 - When the model is missing, the session goes on without it. What the cards read gets its plan. A request for the model gets an error while it is being typed. When Enter asks for it, the session prints the `setup` event with no `seq` and ends. The box then sends the request to `makase ask`, which starts the download.
@@ -348,6 +353,15 @@ Omarchy's command for the mute does nothing within 250 ms of the last time and s
 
 "Done" for the place of the bar means that the shell has its new file. The bar moves a moment later.
 
+### When the box is taken away
+
+Some changes take the box with them. Omarchy starts its shell again for a new font, and on 4.5 a change of the bar or the dock loads the plugins anew. The change itself goes on.
+
+- `apply` and `undo` write how they ended to `told.json` in the state folder. The next box asks `makase told` for it, opens by itself, and says "Done" or what went wrong. That takes 4 to 5 seconds after a new font. News older than 20 seconds is dropped, and closing the box with Escape before that means that none comes back.
+- Omarchy 4.5 writes the new `shell.json` in `/tmp` and copies it into place. A shell that reads it in the middle finds it empty, closes every plugin and at times saves its defaults over what the user had. Makase has that file written in the folder it goes to, so that it is there in one step. Omarchy 4.6 does that itself.
+
+On 4.5, Escape during a change of the font is not heard once the shell has stopped, so the box comes back once all the same.
+
 ### The window it opens in
 
 Most of the time from the key to the box went into making a window. So `Service.qml`, which is always loaded, keeps an empty one in `Kept.qml`. The box is still loaded at each opening and unloaded at each closing. Its contents move into the kept window and out again, and nothing from the last opening stays.
@@ -362,8 +376,9 @@ The box makes a window of its own, as it always did, when the kept one does not 
 
 - The kept window is on another monitor than the user, or Hyprland has not yet confirmed its size and scale.
 - A fullscreen window is on the screen, or one that fills it beside the bar, which Hyprland counts as fullscreen too. Hyprland can hand such a window straight to the monitor. It looks only at the overlay layer to decide that, so the empty window does not stop it. But it then tells no other layer when to draw, and a box that moved into the kept window over a game did not come up at all.
-- Omarchy is 4.5, whose `OverlayWindow` cannot be made again after a change of monitor.
 - `Kept.qml` did not load. Setup runs all the same. A Quickshell without `visibleMask` would end up here, and the box then opens as fast as in 0.5.1. Every Quickshell release since 0.1.0 has it.
+
+Up to 0.7.0 the kept window was not used on Omarchy 4.5, and letters typed 30 to 100 ms after the key got lost there. Now it is.
 
 If the kept window draws nothing within half a second of the box moving in or out, the box goes to a window of its own and the kept one is made again.
 
@@ -436,7 +451,7 @@ The model was trained on requests in lower case with few typing slips, and it co
 
 - A shutdown, a restart, a logout and closing every window need words for them in the request, and no "do not" in front. `src/guard.rs` has the words. Since 0.6.1 clearing every reminder, resetting the bar and removing a theme need the name of the thing as well. A theme may be named in one word, with a dash, by its first word or with a typing slip, and the bar may be called a panel. It refuses a program at login when the request says to stop one, anything but a bar or clock setting, or the menu entry for the battery percentage, for "take X off the bar", and any change for "save this look as". "Turn it off" and "turn it on" are a question whatever the reply was. A keybinding is not checked, because making one does nothing yet.
 - `src/fit.rs` reads which way a mute goes from the request's words. The plan keeps that wish, `audio input muted on`, and not the switch Omarchy has. The planner asks `wpctl` or `pactl` how it is now and runs the switch only when it is the other way. `apply` plans again, so a microphone muted by hand between the plan and Enter stays muted. When neither program answers, the plan says it may go either way and takes a second Enter.
-- The same file turns the model's one dock switch into the four modes of Omarchy 4.6. They are in `policy::LATER`, a table of rules the model and the training data know nothing of. On 4.5 "turn off the dock" is refused, because that release cannot.
+- The same file turns the model's one dock switch into the four modes of Omarchy 4.6. They are in `policy::LATER`, a table of rules the model and the training data know nothing of. On 4.5 "turn off the dock" gets a sentence that offers "hide the dock", because that release cannot turn it off.
 - A request with three parts, one of them a pair such as the inner and outer gaps, needs four settings, and a reply holds three. 0.4.4 read the whole and then each part. Since 0.6.0 the parts come first, as described above. The whole is still read when one part is not clear. Then everything in the reply to the whole has to be in the parts' replies too, or nothing is planned. A pair with the same value counts as one of the three changes.
 - `src/clock.rs` writes a time of day in a reminder as "in 134 minutes" before the model reads the request. An hour without am or pm is the next one on the clock, and with "tomorrow" 7 to 11 is the morning. The day may stand away from its time, as in "remind me tomorrow to call Sam at 9". It reads "half past three" and "at 745" too. A second time behind "to", "that" or "about" is what the reminder says and stays as typed.
 - `src/remind.rs` reads a reminder that does not say "remind", such as "tell me at 5". "Pasta, 11 minutes" has no such word at all, so its plan is a guess and has a warning. The test files are scored without these two steps.
@@ -587,6 +602,8 @@ A row for a menu opens that menu. A row for the manual opens its page. `makase o
 
 In the sealed test of 0.5.0, 16 of the 40 lists had a row that helped.
 
+The pages of the manual are indexed once and shared.
+
 ### Rows while typing
 
 With each request the box asks for three rows, and the session sends them before the plan. When the model starts at once, they come right before its plan, or after 120 ms, because drawing them takes the processor from the model. `src/alike.rs` finds the cards that share words with the request. It knows each card by its title, its phrases and the lines in `src/data/like.tsv`, which are everyday ways to say it. A word that few cards have counts more. `src/rows.rs` adds the keys and menu entries of this desktop and the pages of the manual. Finding them takes about 1 ms.
@@ -650,6 +667,8 @@ Omarchy turns nine things on and off with one command that goes the other way ea
 
 Undo of such a switch looks too, since 0.7.0. If the user has set it back by hand, undo leaves it that way. A Makase from before 0.7.0 reads the same journal and flips the switch as it always did.
 
+Since 0.8.0 the same goes for values: the theme, the bar, the dock, the text size, the font, the background, the sound output, the microphone and the cursor. After a change the journal notes what the value became. If somebody has set it to something else since, undo leaves it alone, says so, and the next undo is for the change before it. An exact volume and the window gaps do not do this yet. Undo of these goes back to the old value, whatever was set by hand since. Undo of a volume step goes back by what the step moved, which is less than a whole step at the top of the range.
+
 ### Slash commands
 
 A request that starts with a slash never reaches the model either. `src/slash.rs` answers it from the kept lists, and `makase ask` does so before it looks for a model, so the commands work while the model is still downloading. Tom Ballard wrote them.
@@ -687,6 +706,8 @@ A request works the mark out again, which is a few hundred `stat` calls and no p
 Three things used to make the first request after login slower than the rest: the model file had to come off the disk, the fixed part of the prompt had no saved state, and before 0.3.1 the lists were asked for anyway. So the background service asks Omarchy for the lists once setup is through, and runs the model once with an empty reply. That run reads the whole model into memory and writes the prompt state.
 
 Memory the system needs for something else is taken back, and a model that was read at login may be gone from it hours later. So the text box starts `makase session` as it opens. The session brings the lists up to date if their mark has changed, loads the model and reads the prompt state. The request is typed in the meantime. The boxes of 0.3.1 and 0.3.2 ran `makase warm` for this, and the command is still there for them.
+
+The model starts before the keybindings of this desktop are there, and the rows follow when the plan is made.
 
 ### One reader at a time
 
@@ -1380,7 +1401,7 @@ A build from before the last fixes ran with the real box in virtual machines wit
 
 - Each of the 135 cards there were by then was asked for at least once on 4.6.3, and none did the wrong thing. Undo brought the earlier state back wherever it is offered. Values that were at their default are written out after that, such as a text size of 12. Sleep, lock, log out, restart and shut down worked for real.
 - The 13 cards that came later, and lists of two or three changes, were asked for on 4.6.3 with `makase ask`, `apply` and `undo` and without the box. All did what they say but "take a screenshot", where nobody was there to pick a part of the screen. "Make everything smaller" changes nothing when the display is at its smallest, and its undo made everything bigger. Now the undo goes back to the size the display had.
-- The cards that do what 0.6.1 could do already ran on 4.5.0 and worked. Two small things are wrong there. After "move the bar to the right" the box was gone without a word, because Omarchy makes its bar anew and the box goes with it. And undo of "open the wifi panel" opens the panel again if the user has closed it. Three of the panels were not proven there, because the script left one open.
+- The cards that do what 0.6.1 could do already ran on 4.5.0 and worked. Two small things are wrong there. After "move the bar to the right" the box was gone without a word, because Omarchy makes its bar anew and the box goes with it. Since 0.8.0 [it comes back](#when-the-box-is-taken-away). And undo of "open the wifi panel" opens the panel again if the user has closed it. Three of the panels were not proven there, because the script left one open.
 - 600 pairs of Enter, 90 to 250 ms apart, on an app, a site and a folder. Each pair opened one thing, and no second tap reached the new window. For the site that is what the box counted, as the test page wrote down no keys.
 - Brightness, full power, Bluetooth on, the charge limit and dictation ended in a clear message, because the machine lacks the parts.
 
