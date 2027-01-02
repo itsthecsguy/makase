@@ -1596,6 +1596,8 @@ fn work(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Work, String> {
             }
             work
         }
+        // The menu itself is no entry of it.
+        "open.menu" => Work::new(Job::Menu(words(&["omarchy", "menu", "summon", "root"]))),
         "open.settings" => summon("setup", paths),
         "open.apps" => summon("apps", paths),
         "open.store" => summon("install", paths),

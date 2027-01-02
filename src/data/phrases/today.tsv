@@ -2315,6 +2315,7 @@ panel.power	may	[charger|charging cable|power cable|power cord] [in|on|plugged i
 panel.power	may	[charger|charging cable|power cable|power cord] in or out
 panel.power	may	<this one> [plugged in|charging|on charge|on the charger] (<or not>)
 panel.power	may	[did i|have i] (already|even|really) [plug|plugged] <this one> in (already|yet|properly|or not)
+panel.power	may	did i [remember|forget] to plug <this one> in
 panel.power	may	[did i|have i] (already|even|really) [plug|plugged] in (the|my|this) [<computer>|charger] (already|yet|properly|or not)
 panel.power	may	(is|when is|when will) <this one> (be) (already|fully) [charged|full|fully charged] (yet|already|again|up)
 panel.power	may	will <this one> [die|run out|go flat|go dead|last|make it|hold|hold out] (on me|for) (much) (soon|longer|today|tonight|until tonight|till tonight|all day|all night|through the day|the day|the evening|the night|a while)
@@ -2340,6 +2341,7 @@ update.system	may	[is there|are there|do i have|do we have|have i got|got|has it
 update.system	may	[is there|are there|do i have|do we have|have i got|got] (already) (any|an|a|some) (<fresh>) [update|updates|upgrade|upgrades] (<waits-there>) [for|on] <this pc here> (<waits-there>)
 update.system	may	any (<fresh>) [update|updates|upgrade|upgrades] (<waits-there>)
 update.system	may	any (<fresh>) [update|updates|upgrade|upgrades] (<waits-there>) [for|on] <this pc here> (<waits-there>)
+update.system	may	(is there|are there|do i have|have i got|got) [something|anything|things] to [update|upgrade] (<waits-there>)
 update.system	may	(an|any|the) [update|updates] is there (any|some|one) (for) (<this pc here>)
 update.system	may	[does|do] [<this pc here>|i|we] (still) need (to) (get|have|do|run|install) (an|any|some|the|a|new) [update|updates|updating|upgrade] (anything|something|now|again|today)
 update.system	may	[is|are] [<this pc here>|everything|it all|omarchy] (all|still|fully|completely|really) [up to date|up-to-date|updated|out of date|outdated] (or not|now|yet|still)
@@ -2360,17 +2362,14 @@ about.show	may	how long (already) [has|is|have] (this|my|the|it) (<computer>|thi
 about.show	may	when did i last [restart|reboot|turn this off|switch this off|shut this down|shut down] (this|my|the|it) (<computer>|thing)
 about.show	may	when was <this pc here> last [restarted|rebooted|turned off|switched off|shut down]
 about.show	may	what is the uptime
+about.show	may	how [long|many days|many hours] (is it|has it been) since (the|my) last [restart|reboot|shutdown|boot]
+about.show	may	how many [days|hours|weeks] has <this pc here> been [on|running|up|switched on]
 about.show	may	[uptime|my uptime]
-# Omarchy's own menu.
-menu.show	say	[open|open up|pull up|show|show me|bring up|pop up|get me] (the|my) [omarchy menu|main menu]
-menu.show	say	[show|show me|bring up|open|open up|pull up] (the|my|that) menu
-menu.show	may	[open|open up|pull up|show|show me|bring up|give me|i want|i need|i want to see|let me see|where is|get me|get me to|go to] (the|my|that) [menu|omarchy menu|main menu|menu thing|big menu] (thing|again)
-menu.show	may	(the|my|omarchy|main) menu
-menu.show	may	where [did|has] (the|my|that) menu [go|gone|disappear|disappeared|disappeared to|vanish]
 # Every key with what it does.
 keys.show	may	(where can i|where do i|where could i|can i|how can i|i want to|i need to|let me|show me where i can) (see|find|look up|check|find out|know) [which|what] [key|keys|button|buttons|shortcuts] [do|does] [what|which|what on here|what here|what thing]
 keys.show	may	[show me|tell me|show] [which|what] [key|keys|button|buttons|shortcuts] [do|does] what (here|on here)
 keys.show	may	[is there|have you got|do you have|where is] (a|an|the) [list|overview|table|page|cheat-sheet] [of|with|for] (all|all of) (the|my) [<hotkeys>|buttons] (somewhere|anywhere|here|i can see|to look at|to print)
+keys.show	may	what do (all) [these|those|the|all the|all these] [keys|buttons|shortcuts|hotkeys] do (here|on here)
 keys.show	may	what are all [the|these|those|my] [keys|buttons|shortcuts] (for|called|again)
 keys.show	may	i (always|keep|have) [forgot|forget|forgetting|forgotten] (all|all of) (the|my|these|those) <hotkeys> (where|how) (can|do) (i) (look them up|see them|find them)
 # What was copied, with the order at the end.
@@ -2379,6 +2378,7 @@ panel.clipboard	may	i (have|had|just) copied [something|a thing|some text|some w
 panel.clipboard	may	(where is|where's|where did|where has|i need|i want) (the|that) [thing|text|link|stuff|sentence|address|number] (that) i (have|just) copied (go|gone|before|earlier|just now|yesterday|back|again)
 panel.clipboard	may	can i (still) [see|get|find|have] (back) [what|the thing|the text|things|something|stuff] i (have) copied (before|earlier|yesterday|this morning|last) (back|again)
 alerts.show	may	[anything|something] [new|happen|happened|i missed|come in] <while-away>
+alerts.show	may	[did|has|have] [anything|something|much] [happen|happened|change|changed] <while-away>
 alerts.show	may	[did|has|have] [anyone|anybody|someone|somebody] [write|wrote|written|message|messaged|text|texted|contact|contacted] (to) me (yet|<while-away>)
 reminders.show	may	[did i|have i|do i have|is there|have i got] (already) (set|made|make|got) (a|an|any|the|my) <ticker> (set) for [today|tonight|tomorrow|later|later today|this evening|this afternoon|the morning|tomorrow morning|tonight already]
 nth	list	[1st|2nd|3rd|4th|5th|6th|7th|8th|9th|10th|11th|12th|13th|14th|15th|16th|17th|18th|19th|20th|21st|22nd|23rd|24th|25th|26th|27th|28th|29th|30th|31st|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|1|2|3|4|5|6|7|8|9|10]

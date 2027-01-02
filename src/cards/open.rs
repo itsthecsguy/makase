@@ -52,6 +52,10 @@ pub const CARDS: &[Card] = &[
     with(APP, opens("open.float", "Open {app} and let it float", "Opened {app}.", &["app", "window"])),
     Card {
         leaves: Leaves::First,
+        ..opens("open.menu", "Open the Omarchy menu", "Opened the Omarchy menu.", &[])
+    },
+    Card {
+        leaves: Leaves::First,
         ..opens("open.settings", "Open Omarchy's setup menu", "Opened the setup menu.", &["settings"])
     },
     Card {

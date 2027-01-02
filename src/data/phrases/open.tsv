@@ -466,11 +466,19 @@ where-is-it	list	[where is|where's|wheres|where did|where has|open|show|show me|
 open.shot	may	<where-is-it> (the|that|my|this) <snap> (that) i (have) just [took|made|taken|grabbed|snapped] (of) (my|the|this|that) (screen|window|desktop|page|whole screen) (go|gone|end up)
 open.shot	may	<where-is-it> (the|that|my|this) (last) <snap> (that) i (have) (just) [took|made|taken|grabbed|snapped] of (my|the|this|that) [screen|window|desktop|whole screen] (go|gone|end up|just now|earlier|a minute ago)
 open.shot	may	<where-is-it> (the|that|my) (last) <snap> of (my|the|this) [screen|desktop] (go|gone|end up|just now|from just now)
+open.shot	may	(the|that|my) <snap> (of) (my|the|this) (screen) (that) i (have) [took|made|just took|just made|just take|just make] [where is it|where did it go|where|show me|show it|open it]
 # Where Omarchy keeps what was filmed.
-filmed	list	[recording|recordings|screen recording|screen recordings|video of the screen|video of my screen|video i recorded|video i just recorded|video i made|video i just made|screen video|screen videos]
-open.folder	may	[where is|where's|wheres|where are|where did|where do|where can i find|where do i find|open|show|show me] (the|my|that|all my) <filmed> (go|gone|saved|end up|ended up|stored|kept|get saved|now) {folder=videos}
-open.folder	may	[where is|where's|wheres|where did|where can i find|where do i find|open|show me|look in] (the|my) [recycle bin|waste basket|wastebasket|rubbish bin|rubbish|garbage|garbage can|dustbin|paper bin|waste bin|deleted files|deleted things] (go|gone) {folder=trash}
+filmed	list	[recording|recordings|last recording|latest recording|last screen recording|screen recording|screen recordings|video of the screen|video of my screen|video i recorded|video i just recorded|video i made|video i just made|screen video|screen videos]
+open.folder	may	[where is|where's|wheres|where are|where did|where do|where can i find|where do i find|show me] (the|my|that|all my) <filmed> (go|gone|saved|end up|ended up|stored|kept|get saved|now) {folder=videos}
+open.folder	may	where [does it|does this|do you|does omarchy|does the computer] [save|put|keep|store] (the|my|all my) <filmed> {folder=videos}
+open.folder	may	[where is|where's|wheres|where are|where did|where can i find|where do i find|open|show me|look in] (the|my) [recycle bin|waste basket|wastebasket|rubbish bin|rubbish|garbage|garbage can|dustbin|paper bin|waste bin|deleted files|deleted things] (go|gone) {folder=trash}
 open.download	may	[where is|where's|wheres|where can i find|where do i find|show me|open|find|i can't find|i cant find] (the|that|my) [file|thing|document|pdf|picture|one] (that) i (have) (just) downloaded (just now|a moment ago|a minute ago|today|earlier)
+# Omarchy's own menu.
+open.menu	say	[open|open up|pull up|show|show me|bring up|pop up|get me] (the|my) [omarchy menu|main menu]
+open.menu	say	[show|show me|bring up|open|open up|pull up] (the|my|that) menu
+open.menu	may	[open|open up|pull up|show|show me|bring up|give me|i want|i need|i want to see|let me see|where is|get me|get me to|go to] (the|my|that) [menu|omarchy menu|main menu|menu thing|big menu] (thing|again)
+open.menu	may	(the|my|omarchy|main) menu
+open.menu	may	where [did|has] (the|my|that) menu [go|gone|disappear|disappeared|disappeared to|vanish]
 # What keeps the computer busy, warm or loud is in the list of what runs.
 hogs	list	[eating|eats|eat|using|uses|use|hogging|hogs|taking|takes|taking up|takes up|using up|draining|drains|slowing down|slows down|slowing|slows|clogging up|clogging]
 what-is	list	[what is|what's|whats|what]

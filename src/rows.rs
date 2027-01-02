@@ -185,7 +185,9 @@ fn for_the_web(request: &str) -> Option<String> {
     let numbers = words.iter().filter(|word| is_number(word)).count();
     let measures = words.iter().filter(|word| is_in(MEASURES, word)).count();
     let marks = request.chars().any(|c| "*/+%=\u{d7}\u{f7}".contains(c));
-    let only_sum = words.iter().all(|word| is_number(word) || is_in(PLUS, word) || is_in(MEASURES, word) || is_in("what whats what's is how much many calculate convert to and by the", word));
+    let only_sum = words
+        .iter()
+        .all(|word| is_number(word) || is_in(PLUS, word) || is_in(MEASURES, word) || is_in("what whats what's is how much many calculate convert to and by the", word));
     let is_sum = only_sum && (numbers > 1 && (marks || has(PLUS)) || numbers > 0 && measures > 1 || numbers > 0 && measures > 0 && asks);
     let is_weather = has(WEATHER) && !has("remind when if") || has(OUTSIDE) && has("outside outdoors");
     // "What time is it in Taipei", and not "in 5 minutes" or "in the bar".
@@ -689,6 +691,9 @@ pub mod tests {
         }
         let (kit, mut rows) = (kit(RECORDS, "{}"), rows());
         let found = rows.find("what is 27.5 inch in mm?", ROWS, &kit.here());
-        assert_eq!((found[0].card.as_deref(), found[0].title.as_str()), (Some(SEARCHES), "Search the web for what is 27.5 inch in mm"));
+        assert_eq!(
+            (found[0].card.as_deref(), found[0].title.as_str()),
+            (Some(SEARCHES), "Search the web for what is 27.5 inch in mm")
+        );
     }
 }
