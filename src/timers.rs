@@ -1550,7 +1550,14 @@ pub fn for_the_shutdown(request: &str, after: &Subject, is_done: bool, here: &He
     Some(cards::act(card, values, Evidence::Likely, here).map_or_else(Read::Out, Read::One))
 }
 
-/// For a request about timers that the model took for an order to shut down.
+/// Whether this can only be an order to turn the computer off now, also right behind
+/// something about a timer.
+pub fn orders_a_shutdown(request: &str) -> bool {
+    const SAYS: &[&str] = &["computer", "laptop", "pc", "machine", "system", "now", "everything"];
+    request.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|word| SAYS.contains(&word))
+}
+
+/// For words right behind something about a timer that read as an order to shut down.
 pub const NO_SHUTDOWN_NOW: &str = "Makase is not sure what you meant, so nothing was planned. To turn the computer off now, type: shut down the computer";
 
 /// "No, the 30 minute one" right after a change of a timer: the same for another one.
