@@ -1101,7 +1101,8 @@ here.close	may	[throw|chuck|toss|clear] <every> (<around>) [away|out]
 here.close	may	[clear|clean|clean up|clear out|empty|tidy] this <workspace>
 here.close	may	[close|shut] this <workspace>
 here.close	may	[close|shut] all of (it|these|this) <around>
-all.close	say	[close|shut|quit|exit|close down|shut down] [everything|all windows|all the windows|all my windows|all of my windows|all of the windows|every window|all open windows|all the open windows|every single window]
+all.close	say	[close|shut|quit|exit|close down] everything
+all.close	say	[close|shut|quit|exit|close down|shut down] [all windows|all the windows|all my windows|all of my windows|all of the windows|every window|all open windows|all the open windows|every single window]
 all.close	say	[close|shut|quit|exit] [everything|all windows|all the windows|all my windows|every window] [on all workspaces|on every <workspace>|on all desktops|everywhere]
 all.close	may	[close|shut|quit] [all of it|them all|all of them|all of this|it all|this all|all]
 all.close	may	[close|shut|quit|clear] [all of it|everything|all of them|them all|it all|all windows|all the windows] [fresh start|for a fresh start|i want a fresh start|clean slate|and start fresh|and start over|for today|for tonight|for the day]

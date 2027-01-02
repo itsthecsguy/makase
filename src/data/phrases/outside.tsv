@@ -497,7 +497,8 @@ sound.set	say	<my> [volume|sound|audio] [on|to|around] {n}
 sound.set	say	{n} (percent) [volume|sound|audio] (please)
 sound.set	say	[sound|volume|audio|speakers|music] [max|maximum|full|to max|to full|to the max|all the way up|as high as it goes|as loud as it goes|as loud as possible|at max|at full|at maximum|to maximum|maxed|maxed out|full blast|on full|on max|up full|to the top|up to the top] {n=100}
 sound.set	say	[max|full|maximum|maximum possible|top|highest|loudest] [sound|volume|audio|loudness] (please|possible|now) {n=100}
-sound.set	say	[turn|put|set|crank|bring|push|blast|pump|make] <my> [sound|volume|audio|speakers|music|song] [all the way up|up all the way|to the max|to max|to maximum|to full|on full|on full blast|at full blast|full blast|up full|up fully|fully up|as loud as it goes|as high as it goes|as loud as possible|as high as possible|as loud as you can|to the top|up completely|max|at max|to 11] {n=100}
+sound.set	say	[turn|put|set|crank|bring|push|blast|pump|make] <my> [sound|volume|audio|speakers|music] [all the way up|up all the way|to the max|to max|to maximum|to full|on full|on full blast|at full blast|full blast|up full|up fully|fully up|as loud as it goes|as high as it goes|as loud as possible|as high as possible|as loud as you can|to the top|up completely|max|at max|to 11] {n=100}
+sound.set	say	[turn|crank|blast|pump] <my> song [all the way up|up all the way|to the max|to max|on full blast|at full blast|full blast|as loud as it goes|as loud as possible] {n=100}
 sound.set	may	[turn|put|crank|bring|push|pump] <my> [sound|volume|audio|speakers|music] up to the [max|top] {n=100}
 sound.set	say	[turn|crank|pump] up <my> [sound|volume|audio|speakers|music] [fully|completely|as far as it goes|as high as it goes|as loud as possible|as much as possible|full] {n=100}
 sound.set	may	[turn|crank|pump] up <my> [sound|volume|audio|speakers|music] to (the) max {n=100}
