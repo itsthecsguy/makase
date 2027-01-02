@@ -76,7 +76,7 @@ use crate::pick;
 use crate::rows::Rows;
 use crate::setup::{self, ModelState};
 use crate::system::{Paths, RealSystem, System};
-use crate::talkback::{self, Open};
+use crate::talkback::{self, Completed, Open};
 use crate::timers;
 use crate::typing::{self, Key, Pace};
 use serde::Deserialize;
@@ -720,6 +720,8 @@ enum Asks {
     Which(String, Vec<Reading>),
     /// When the reminder in these words is.
     When(String),
+    /// What the model found missing in these words.
+    More(String),
 }
 
 impl Asks {
@@ -849,6 +851,11 @@ impl<'a> Desk<'a> {
         let mut read = talkback::goes_on(request, open, &here);
         if let Some(Asks::Which(_, readings)) = asking.as_ref().map(|asking| &asking.asks) {
             read = talkback::chosen(request, readings).map(Read::One);
+        }
+        if let Some(Asks::More(said)) = asking.as_ref().map(|asking| &asking.asks) {
+            if let Some(Completed::Read(done)) = talkback::completed(request, said, &here) {
+                read = Some(done);
+            }
         }
         let before = last.filter(|_| read.is_none()).and_then(|last| applied(&mut self.planned, last));
         let next = before.and_then(|actions| follow::follow(request, actions));
@@ -1098,6 +1105,13 @@ impl<'a> Desk<'a> {
                     let is_when = event["event"] == "question" && event["text"] == crate::request::WHEN;
                     is_when.then(|| Asks::When(asked.text.into()))
                 });
+                let asks = asks.or_else(|| {
+                    // An answer ends with a full stop, and "what would you like to change?"
+                    // is about nothing.
+                    let text = event["text"].as_str().unwrap_or_default();
+                    let is_more = event["event"] == "question" && event["kind"].is_null() && event["rows"].is_null() && text.ends_with('?') && !text.ends_with(crate::request::WHAT);
+                    is_more.then(|| Asks::More(asked.text.into()))
+                });
                 if let Some(asks) = asks {
                     event["asks"] = true.into();
                     self.asking = Some(Asking::new(asks, asked.after));
@@ -1138,6 +1152,10 @@ impl Answers for Desk<'_> {
         // the rest of that request.
         let whole = match &self.asking {
             Some(asking @ Asking { asks: Asks::When(said), .. }) if asking.is_open(asked.after) => talkback::with_its_time(said, asked.text),
+            Some(asking @ Asking { asks: Asks::More(said), .. }) if asking.is_open(asked.after) => match talkback::completed(asked.text, said, &self.known.here()) {
+                Some(Completed::Asks(text)) => Some(text),
+                _ => None,
+            },
             _ => None,
         };
         let asked = &Asked {
@@ -1145,7 +1163,7 @@ impl Answers for Desk<'_> {
             typing: asked.typing.clone(),
             ..*asked
         };
-        let waits = self.asking.take_if(|_| whole.is_some() && asked.typing.is_some());
+        let waits = self.asking.take_if(|_| whole.is_some()).filter(|_| asked.typing.is_some());
         let quick = self.without_model(asked, look);
         // Enter on it comes as one more request.
         self.asking = waits.or(self.asking.take());

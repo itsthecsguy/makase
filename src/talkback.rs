@@ -40,6 +40,7 @@ impl Open {
             (_, Slot::Rate) => "How many Hz?",
             (_, Slot::City) => "Which city?",
             (_, Slot::App) => "Which app?",
+            ("ws.go", _) => "Which workspace?",
             (_, Slot::Number { .. } | Slot::Percent { .. }) => "What number?",
             _ => "Which one?",
         }
@@ -77,6 +78,95 @@ pub fn needs(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         }
     }
     Read::No
+}
+
+/// "Close an app" and "go to a workspace", which name the kind of thing and not the
+/// one. Without this "an app" would be the window in use.
+pub fn unnamed(request: &str) -> Option<Open> {
+    const SAYS: &[(&str, &[&str], &[&str])] = &[
+        ("open.app", &["open", "start", "launch", "run"], &["an app", "a app", "some app", "an application", "a program"]),
+        ("close.app", &["close", "quit", "exit", "end"], &["an app", "a app", "some app", "an application", "a program", "1 of my apps", "1 of the apps"]),
+        (
+            "ws.go",
+            &["switch", "switch to", "change", "change to", "go to", "pick", "choose"],
+            &["workspace", "workspaces", "a workspace", "the workspace", "my workspace", "a different workspace"],
+        ),
+    ];
+    let words = reader::words_of(request);
+    let words: Vec<String> = reader::bare(&words)[0].words.iter().map(|word| phrase::plain(word)).collect();
+    let line = words.join(" ");
+    let is = |(_, verbs, things): &&(&str, &[&str], &[&str])| {
+        let things = |rest: &str| things.contains(&rest.trim_start());
+        verbs.iter().any(|verb| line.strip_prefix(verb).is_some_and(things))
+    };
+    let (id, ..) = SAYS.iter().find(is)?;
+    Some(Open {
+        card: cards::find(id)?,
+        values: Vec::new(),
+        empty: 0,
+        said: request.to_string(),
+    })
+}
+
+/// Whether the words alone are only a value, such as "40", "60 percent" or "14 px".
+/// Without the question before it nobody knows what that is for.
+fn is_a_value(words: &[&str]) -> bool {
+    const UNITS: &[&str] = &["percent", "px", "pixels", "points", "pt", "%"];
+    let is_number = |word: &str| word.trim_end_matches(['%', 'x']).trim_end_matches("px").parse::<f64>().is_ok() || slot::number_word(&word.to_lowercase()).is_some();
+    match words {
+        [number] => is_number(number),
+        [number, unit] => is_number(number) && UNITS.contains(&unit.to_lowercase().as_str()),
+        _ => false,
+    }
+}
+
+/// The request `said` with the answer to what was asked about it: "set the volume"
+/// and "40". The model asks such things in words of its own. `None` if the words are
+/// no answer to it.
+pub fn completed(answer: &str, said: &str, here: &Here) -> Option<Completed> {
+    const LEADS: &[&str] = &["to", "the", "make", "set", "it", "at", "use"];
+    const WAYS: &[&str] = &["up", "down", "on", "off", "mute", "higher", "lower", "louder", "quieter", "bigger", "smaller", "brighter", "darker"];
+    const VERBS: &[&str] = &["set", "change", "switch", "adjust", "turn", "make", "use", "pick", "choose", "the", "my"];
+    if slash::is(answer) {
+        return None;
+    }
+    let words = reader::words_of(answer);
+    let words = reader::bare(&words)[0].words;
+    let plain: Vec<String> = words.iter().map(|word| phrase::plain(word)).collect();
+    let leads = plain.iter().take_while(|word| LEADS.contains(&word.as_str())).count();
+    let words = &words[leads.min(words.len().saturating_sub(1))..];
+    if words.is_empty() || words.len() > 4 {
+        return None;
+    }
+    // "Mute the sound" and "open Firefox" are requests of their own.
+    let is_whole = |text: &str| matches!(reader::read(text, here), Read::One(reading) if reading.evidence == Evidence::Whole);
+    let value = words.join(" ");
+    let is_value = is_a_value(words);
+    if !is_value && is_whole(answer) {
+        return None;
+    }
+    let said = said.trim_end_matches(['.', '!', '?', ' ']);
+    let names = reader::words_of(said);
+    let thing = names[names.iter().take_while(|word| VERBS.contains(&phrase::plain(word).as_str())).count()..].join(" ");
+    let to = format!("{said} to {value}");
+    let way = WAYS.contains(&value.to_lowercase().as_str()).then(|| [format!("{thing} {value}"), format!("{value} the {thing}"), format!("make the {thing} {value}")]);
+    let ways = way.into_iter().flatten().chain([to.clone(), format!("{said} {value}"), format!("{thing} {value}"), format!("{} {value}", names[0])]);
+    let found = ways.filter(|_| !thing.is_empty()).find_map(|text| match reader::read(&text, here) {
+        Read::One(reading) if !reading.actions.is_empty() => Some(Read::One(Reading {
+            evidence: Evidence::Likely,
+            ..reading
+        })),
+        Read::Out(why) if is_value => Some(Read::Out(why)),
+        _ => None,
+    });
+    found.map(Completed::Read).or_else(|| is_value.then_some(Completed::Asks(to)))
+}
+
+/// What an answer makes of the request before it.
+pub enum Completed {
+    Read(Read),
+    /// No card reads it, so it goes to the model in these words.
+    Asks(String),
 }
 
 /// The card of `open` with the words of this request in its empty slot. `None`
