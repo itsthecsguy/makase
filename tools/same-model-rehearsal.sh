@@ -57,6 +57,8 @@ check "and again from the lists it kept" answers
 echo "The new binary over it"
 swap "$new"
 check "a request is answered at once" answers
+check "no card reads what this asks for" by_model "have the bar sit along the bottom edge"
+check "nor the other request" by_model "have the night light come on"
 check "no model is downloaded" no_download
 check "the model is the same file" cmp -s "$model" "$given"
 check "the model's folder is closed to others" test "$(mode "$data")" = 700
@@ -104,7 +106,7 @@ echo 4.6.0 > "$work/version"
 printf '#!/usr/bin/env bash\n' > "$work/fakebin/omarchy-new-thing"
 chmod +x "$work/fakebin/omarchy-new-thing"
 check "a request is answered" answers
-check "and applied" applies "use the night light from now on"
+check "and applied" applies "have the night light come on"
 check "and undone" undoes
 
 echo "Back to the release before"

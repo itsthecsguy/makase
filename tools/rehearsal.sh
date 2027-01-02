@@ -3,7 +3,7 @@
 # and reads this from the top of the checkout.
 # shellcheck disable=SC2034,SC2154
 # They ask for changes in words that no card knows, so the model is what answers:
-# "have the bar sit along the bottom edge" and "use the night light from now on".
+# "have the bar sit along the bottom edge" and "have the night light come on".
 failed=0
 # Makase talks to Hyprland itself where it finds this. The rehearsals must reach
 # the stand-in and never the desktop they are run on.
@@ -12,6 +12,10 @@ check() { # <what> <command...>
   local what="$1"
   shift
   if "$@" > /dev/null 2>&1; then echo "  ok    $what"; else echo "  FAIL  $what"; failed=1; fi
+}
+# What the rehearsals say of the model holds only while no card reads the two.
+by_model() { # <request>
+  case "$({ MAKASE_TIMING=1 "$makase" ask "$1" > /dev/null; } 2>&1)" in *"answered by: model"*) ;; *) return 1 ;; esac
 }
 plan_id() { sed -n 's/.*"id":"\([0-9a-f]*\)".*/\1/p'; }
 mode() { stat -c %a "$1"; }

@@ -62,6 +62,15 @@ for card, why, requests in [
 ]:
     RIGHT.update({request: (card, why) for request in requests})
 
+# The cards that pick at random. Two runs may differ there and both be right.
+RANDOM = {"theme.any"}
+
+
+def at_random(request, *replies):
+    """True for a request of such a card, where the cards gave each of these lines of `makase eval`."""
+    return RIGHT.get(request, ("", ""))[0] in RANDOM and all(reply.get("by") == "cards" for reply in replies)
+
+
 # What a card says for a switch, and what the label has for it.
 TOGGLES = {f"{base} {way}": toggle.split(" ") for toggle, base, *ways in SWITCHES for way in ways}
 

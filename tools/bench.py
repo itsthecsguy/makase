@@ -32,7 +32,7 @@ root = Path(__file__).resolve().parent.parent
 REQUESTS = [
     "have the bar sit along the bottom edge",
     "tokyo night",
-    "use the night light from now on",
+    "have the night light come on",
     "remind me in 10 min to call mom",
     "make the window borders 4 pixels wide",
     "super shift y opens youtube",

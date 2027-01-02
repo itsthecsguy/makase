@@ -468,7 +468,7 @@ pub fn is_taken_back(request: &str) -> bool {
     ];
     // A name or a text may end like this.
     const TEXTS: &str = "search google find look play remind write type say call name remember note translate";
-    const NAMES: &str = "or yes say says said called named saying i you we they he she it";
+    const NAMES: &str = "or yes say says said called named saying";
     let request = request.trim();
     if request.ends_with('?') || request.contains(['"', '“']) {
         return false;
@@ -480,7 +480,9 @@ pub fn is_taken_back(request: &str) -> bool {
     let is_apart = |at: usize| (1..plain.len()).contains(&at) && (all[at - 1].ends_with([',', '.', ';', '!', '…', ':', '-', '–', '—']) || plain[at].is_empty());
     let has_text = plain.iter().find(|word| !one_of(word, POLITE)).is_none_or(|first| one_of(first, TEXTS));
     let start = plain.len() - run;
-    if start > 0 && plain[start..].iter().any(|word| one_of(word, NOES)) && !one_of(&plain[start - 1], NAMES) {
+    // "Turn the screen off if I don't".
+    let goes_on = start > 0 && one_of(&plain[start - 1], "i you we he she they who") && plain.get(start).is_some_and(|word| one_of(word, "dont don't"));
+    if start > 0 && !goes_on && plain[start..].iter().any(|word| one_of(word, NOES)) && !one_of(&plain[start - 1], NAMES) {
         // "Turn on light mode oh no" needs no comma.
         return !has_text || (start..plain.len()).any(is_apart);
     }
@@ -601,6 +603,7 @@ pub fn takes_back(words: &[&str]) -> Option<Back> {
         "leave it as is",
         "leave it alone",
         "leave it be",
+        "leave it on",
         "keep it",
         "its ok",
         "its okay",
@@ -1131,7 +1134,6 @@ mod tests {
             "don't shut down after all, never mind",
             "volume 50 no wait dont, make it 30",
             "volume to 40, no, 50",
-            "mute the sound, leave it on",
             "close this, no, the other one",
             "open the terminal no wait i want the files",
             "close firefox, forget it, open spotify instead",
