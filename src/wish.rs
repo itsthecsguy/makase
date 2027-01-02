@@ -9,7 +9,7 @@
 
 /// Words that may stand beside any wish. What changes one is not here: "not",
 /// "when", "only", "every", "last", "and", and "again". One step is not "a lot".
-const IDLE: &str = "a an the my your our this that these those it its is are be i im ive id ill me we us you u please pls plz thanks thank kindly just now \
+const IDLE: &str = "a an am the my your our this that these those it its is are be i im ive id ill me we us you u please pls plz thanks thank kindly just now \
     to of on in at for from with by as so would could can will should might may want wanna need wish prefer rather have has get give let make set put \
     turn switch go do use try bit little touch tad notch step slightly somewhat much way far too very really quite pretty super even some any one \
     here there ok okay hey hi ugh omg lol ow wow man dude bro yo um well yeah yes oh ah aah argh god because cause cuz since quick quickly \
@@ -293,7 +293,7 @@ const UP_DOWN: &str = "size sizes level";
 
 #[rustfmt::skip]
 const RULES: &[Rule] = &[
-    rule("text.bigger", &[&[TEXT], &[BIGGER, MORE]], &[PLACES, UP_DOWN, "read easier more"]),
+    rule("text.bigger", &[&[TEXT], &[BIGGER, MORE]], &[PLACES, UP_DOWN, "read easier more again"]),
     rule("text.smaller", &[&[TEXT], &[SMALLER, LESS]], &[PLACES, UP_DOWN]),
     rule("light.up", &[&[SCREEN, LUM], &["brighter brighten lighten bright lighter"]], &["up more picture image light"]),
     rule("light.up", &[&[LUM], &[MORE, "more"]], &[SCREEN, UP_DOWN]),
@@ -407,6 +407,10 @@ const RULES: &[Rule] = &[
     rule("theme.light", &[&["light lighter"], &["something"], &[THEME]], &[PLACES]),
     rule("theme.pick", &[&["cheerful calmer calm nicer prettier warmer fresher colorful colourful"], &[THEME, "computer laptop desktop"]], &["something more"]),
     rule("wall.pick", &[&["wallpaper wallpapers background backgrounds"], &["pick choose select browse"]], &["different another other new own diff picture"]),
+    rule("night.off", &[&["orange yellow yellowish reddish"], &["strange weird odd wrong funny"], &["color colour colors colours tint", SCREEN]], &[]),
+    rule("glass.off", &[&["through"], &["see"], &["stop no"], &["window windows editor terminal browser"]], &["wallpaper background desktop"]),
+    rule("record.stop", &[&["filming recording"], &["finished done enough"]], &["stop"]),
+    rule("pick.color", &[&["color colour"], &["pick grab sample"], &["picture photo image page window", SCREEN]], &["off out"]),
     rule("font.pick", &[&["font fonts letter lettering typeface"], &["different other another new ugly hate hideous awful"]], &["type change pick choose swap"]),
     rule("panel.calendar", &[&["clock"], &["show see up bring big"]], &["where"]),
     rule("power.save", &[&["battery"], &["last longer stretch"]], &["make longer almost nearly empty low dying"]),
@@ -625,6 +629,20 @@ fn said(words: &[&str]) -> Option<&'static str> {
     if let Some(found) = inked(&words).or_else(|| pictured(&words)).or_else(|| powered(&words)) {
         return Some(found);
     }
+    // "The sound is completely gone", and "my teacher can't hear me".
+    let is_gone = words.iter().any(|word| ["sound", "audio"].contains(word)) && words.iter().any(|word| ["gone", "vanished", "disappeared"].contains(word));
+    if is_gone
+        && words
+            .iter()
+            .all(|word| has_word(IDLE, word) || has_word("sound audio gone vanished disappeared completely totally suddenly", word))
+    {
+        return Some("sound.unmute");
+    }
+    if let [who @ .., "cant" | "cannot", "hear", "me"] = &words[..] {
+        if (1..4).contains(&who.len()) && !who.contains(&"i") && !who.contains(&"if") && !who.contains(&"you") {
+            return Some("mic.unmute");
+        }
+    }
     if tells_what_is(&words) || names_more(&words) {
         return None;
     }
@@ -661,6 +679,10 @@ fn said(words: &[&str]) -> Option<&'static str> {
         ["light.down", "light.set=1"] => Some("light.set=1"),
         _ => None,
     }
+}
+
+fn has_word(list: &str, word: &str) -> bool {
+    list.split_whitespace().any(|one| one == word)
 }
 
 /// True if the words beside the name of a theme only ask for one.
@@ -1006,6 +1028,12 @@ mod tests {
             ("what color is that i need the hex", "pick.color"),
             ("how much longer do the eggs need", "reminders.show"),
             ("what reminders have i got", "reminders.show"),
+            ("the letters are too small again i cant read a thing", "text.bigger"),
+            ("the sound is completely gone", "sound.unmute"),
+            ("my teacher cant hear me", "mic.unmute"),
+            ("this yellow colour is strange", "night.off"),
+            ("i am finished filming you can stop", "record.stop"),
+            ("can you pick the colour from this picture", "pick.color"),
             ("not this song the one before", "media.prev"),
             ("i want a theme that is green", "theme.green"),
         ] {

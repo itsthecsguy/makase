@@ -312,8 +312,18 @@ pub fn cannot(request: &str) -> Option<String> {
     let more = words.windows(3).any(|all| is_number(all[0]) && all[1] == "more" && is_minutes(all[2])) && (has(&["on", "it"]) || has(TIMER));
     let added = has(&["add"]) && words.iter().any(|word| is_minutes(word)) && has(TIMER) && has(&["to"]);
     let another = has(TIMER) && words.windows(3).any(|all| all[0] == "another" && is_number(all[1]) && is_minutes(all[2])) && has(&["give"]);
+    // "Make the timer 30 minutes". "Make a timer of 30 minutes" is a new one.
+    let other_length = pair(&["make", "change", "set"], &["the", "that", "my"]) && !has(&["for", "called", "a", "to", "of"]) && {
+        let at = words.iter().position(|word| TIMER.contains(word));
+        at.is_some_and(|at| {
+            at >= 2
+                && words.get(at + 1).is_some_and(|word| is_number(word))
+                && words.get(at + 2).is_some_and(|word| is_minutes(word))
+                && ["make", "change"].contains(&words[at - 2])
+        })
+    };
     let longer = has(TIMER) && has(&["longer", "shorter"]) && !has(&["how"]);
-    if (more || added || another || longer) && words.len() < 14 && !has(&["remind", "if", "when"]) {
+    if (more || added || another || longer || other_length) && words.len() < 14 && !has(&["remind", "if", "when"]) {
         return Some("Makase cannot change a timer that runs. To set another one, type: timer 10 minutes".into());
     }
     // "Scrap the label reminder". The name stands right before the word.
@@ -414,11 +424,16 @@ pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
     // the time.
     let mut day = Day::default();
     let mut day_words = 0..0;
+    let mut found = false;
     let mut at = 0;
     while at < typed.len() {
         // "Tomorrow to buy milk and at 5pm to leave" says no day for the 5pm.
         let anew = !day_words.is_empty() && at > 0 && ["and", "then"].contains(&word(at - 1));
-        match phrase(&read, &typed, at, if anew { Day::default() } else { day }, now) {
+        // "Remind me at 10:45 that the meeting starts at 11" has one time. The other
+        // one is what the reminder says, unless it starts a part of its own.
+        let is_told = found && !(at > 0 && (["and", "then"].contains(&word(at - 1)) || typed[at - 1].ends_with(',') || word(at - 1).starts_with("remind")));
+        let is_told = is_told && day == Day::default() && !(at > 1 && word(at - 1) == "me");
+        match phrase(&read, &typed, at, if anew { Day::default() } else { day }, now).filter(|_| !is_told) {
             Some((end, minutes, held)) => {
                 if held {
                     out.drain(day_words);
@@ -428,7 +443,7 @@ pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
                 let mark = if last.ends_with(',') { "," } else { "" };
                 let unit = if minutes == 1 { "minute" } else { "minutes" };
                 out.extend(["in".into(), minutes.to_string(), format!("{unit}{mark}")]);
-                at = end;
+                (at, found) = (end, true);
             }
             None => {
                 // "A reminder for tomorrow", and not "a table for tomorrow".
@@ -663,7 +678,7 @@ mod tests {
             // The day is for the first time and not for a time in the message.
             (
                 "remind me tomorrow at 9 to buy tickets for the show at 8pm",
-                "remind me in 1094 minutes to buy tickets for the show in 314 minutes",
+                "remind me in 1094 minutes to buy tickets for the show at 8pm",
             ),
             // From 10 on, for as long as it takes.
             ("remind me tomorrow 10 to 5 to water the plants", "remind me in 1154 minutes to 5 to water the plants"),
@@ -688,6 +703,7 @@ mod tests {
             ("tell me at a quarter to 4 that i have to leave", "tell me in 59 minutes that i have to leave"),
             ("remind me at ten past six to eat", "remind me in 204 minutes to eat"),
             ("remind me at half 6 about parents evening", "remind me in 224 minutes about parents evening"),
+            ("remind me at 15:45 that the meeting starts at 4", "remind me in 59 minutes that the meeting starts at 4"),
             ("set an alarm for 745", "set an alarm in 299 minutes"),
             ("alarm at 6 30 tomorrow", "alarm in 944 minutes"),
             ("remind me 5:45 school run", "remind me in 179 minutes school run"),
@@ -724,6 +740,7 @@ mod tests {
             ("forget the egg timer", "Makase cannot take away"),
             ("forget the alarm for the bins", "Makase cannot take away"),
             ("give the timer another 5 minutes", "Makase cannot change"),
+            ("actually make the timer 30 minutes", "Makase cannot change"),
         ] {
             assert!(cannot(request).is_some_and(|said| said.starts_with(start)), "{request}: {:?}", cannot(request));
         }
