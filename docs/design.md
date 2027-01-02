@@ -335,7 +335,7 @@ The same image also ran with a graphics driver, virtio with virgl, which hands t
 
 "nord", "switch to tokyo night" and "set the font to Hack Nerd Font" each name one installed theme or font and ask for nothing else. `src/fast.rs` looks the name up in the kept lists and builds the same action the model would have written. The model file is never opened. On the test laptop such a request takes 5 to 12 ms as a process of its own and under half a millisecond in a session.
 
-Since 0.7.0 [the cards](#cards) read far more. They answer 425 of the 2,189 labeled test requests, which were written for the model. This section is about the names alone.
+Since 0.7.0 [the cards](#cards) read far more. They answer 430 of the 2,189 labeled test requests, which were written for the model. This section is about the names alone.
 
 The rules lean towards leaving a request to the model, because a miss costs a few milliseconds and a wrong catch is a wrong plan.
 
@@ -381,7 +381,7 @@ The model was trained on requests in lower case with few typing slips, and it co
 - The same file turns the model's one dock switch into the four modes of Omarchy 4.6. They are in `policy::LATER`, a table of rules the model and the training data know nothing of. On 4.5 "turn off the dock" is refused, because that release cannot.
 - A request with three parts, one of them a pair such as the inner and outer gaps, needs four settings, and a reply holds three. 0.4.4 read the whole and then each part. Since 0.6.0 the parts come first, as described above. The whole is still read when one part is not clear. Then everything in the reply to the whole has to be in the parts' replies too, or nothing is planned. A pair with the same value counts as one of the three changes.
 - `src/clock.rs` writes a time of day in a reminder as "in 134 minutes" before the model reads the request. An hour without am or pm is the next one on the clock, and with "tomorrow" 7 to 11 is the morning. The day may stand away from its time, as in "remind me tomorrow to call Sam at 9". It reads "half past three" and "at 745" too. A second time behind "to", "that" or "about" is what the reminder says and stays as typed.
-- `src/timer.rs` finds reminders that do not say "remind": "wake me at 7", "set an alarm for 5:15" and "pasta, 11 minutes". The last kind is a guess. A plan to wake somebody has a warning, because a reminder is a note on the screen. The test files are scored without this step.
+- `src/timer.rs` finds reminders that do not say "remind": "wake me at 7", "set an alarm for 5:15" and "pasta, 11 minutes". The last kind is a guess. A plan to wake somebody has a warning, because a reminder is a note on the screen. The test files are scored without these two steps.
 
 What a reply copies out of the request, such as a reminder's message or the name of a picture, is copied from what was typed and not from the version the model read.
 
@@ -1284,9 +1284,11 @@ A new set of 300 requests was scored on the build before the last fixes, by some
 
 A second new set of 300 was scored the same way on a later build. It had 205 right, 61 wrong with a warning, 4 wrong without one and 30 without a plan, and again the first Enter ran none of the wrong ones. Its misses were repaired by rule too. So that set is used up as well.
 
-A third new set of 300 was scored on the build after that. It had 241 right, 23 of them with a warning, 14 wrong with a warning, 7 wrong without one and 38 without a plan. The first Enter ran one of the wrong ones. "Jump back to the previous workspace" went one number lower and not to the workspace from before. Its misses were repaired by rule too, and the set is used up. So the last build needs a count on another one.
+A third new set of 300 was scored on the build after that. It had 241 right, 23 of them with a warning, 14 wrong with a warning, 7 wrong without one and 38 without a plan. The first Enter ran one of the wrong ones. "Jump back to the previous workspace" went one number lower and not to the workspace from before. Its misses were repaired by rule too, and the set is used up.
 
-The cards answer 425 of the 2,189 labeled requests in `train/`, none of them wrong. With the model for the rest, 2 of the 752 hand-written ones and 9 of the 477 with a typing slip come out wrong, and none of the 960 with app names and reminders. On aarch64 it is 4 and 10.
+A fourth new set of 300 was scored on the build after that. It had 213 right, 22 of them with a warning, 8 wrong with a warning, 6 wrong without one and 73 without a plan. The first Enter ran none of the wrong ones. Its misses were repaired by rule too, together with those of 1,200 practice requests, and the set is used up. So the last build needs a count on another one.
+
+The cards answer 430 of the 2,189 labeled requests in `train/`, none of them wrong. With the model for the rest, 2 of the 752 hand-written ones and 9 of the 477 with a typing slip come out wrong, and none of the 960 with app names and reminders. On aarch64 it is 4 and 10.
 
 ## The sealed test
 
