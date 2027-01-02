@@ -944,3 +944,27 @@ weather.here	reset the weather location
 weather.here	use my location for the weather
 weather.here	the weather should follow me
 weather.here	clear the city of the weather
+ask.mirrored	does the projector show the same as my laptop
+ask.mirrored	are both screens showing the same thing
+ask.mirrored	is screen mirroring on
+ask.mirrored	is my display duplicated
+ask.mirrored	do my two monitors show the same
+ask.mirrored	is the tv a copy of my screen
+ask.mirrored	am i mirroring right now
+ask.mirrored	same picture on both screens or not
+ask.webcam	does this laptop have a camera
+ask.webcam	is my webcam connected
+ask.webcam	did it find the camera
+ask.webcam	which camera will be used
+ask.webcam	is the usb camera there
+ask.webcam	webcam connected or not
+ask.webcam	what webcam do i have
+ask.webcam	is there a camera in this thing
+ask.plugins	which plugins are running
+ask.plugins	what plugins did i add to the bar
+ask.plugins	list my omarchy plugins
+ask.plugins	how many plugins are on
+ask.plugins	are any plugins enabled
+ask.plugins	plugins of the shell
+ask.plugins	which add-ons does the bar have
+ask.plugins	did i turn that plugin on

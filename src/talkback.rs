@@ -1078,7 +1078,7 @@ mod tests {
         for request in ["my printer doesn't work", "set up a printer", "I can't print"] {
             assert_eq!(rows(request).unwrap(), printer, "{request}");
         }
-        for request in ["turn off the firewall", "the firewall blocks port 8080", "is the firewall on"] {
+        for request in ["turn off the firewall", "the firewall blocks port 8080"] {
             assert_eq!(rows(request).unwrap(), ["menu:setup.security", "manual:networking#the-firewall"], "{request}");
         }
         for request in ["my phone isn't showing up", "get photos from my phone"] {

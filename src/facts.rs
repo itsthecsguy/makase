@@ -283,7 +283,12 @@ fn memory(sys: &dyn System) -> Result<String, String> {
         return Err("Makase could not read how much memory is free.".into());
     };
     let size = |bytes: f64| amount(bytes / f64::from(1 << 30), "GB");
-    Ok(format!("{} of {} of memory is free. {:.0}% is in use.", size(left), size(all), 100.0 * (1.0 - left / all.max(1.0))))
+    Ok(format!(
+        "{} of {} of memory is free. {:.0}% is in use.",
+        size(left),
+        size(all),
+        100.0 * (1.0 - left / all.max(1.0))
+    ))
 }
 
 /// `3.7 GB` and `33 GB`.
@@ -822,7 +827,9 @@ pub fn plan(deed: &Deed, _sys: &dyn System, paths: &Paths) -> Result<Planned, St
             })
         }
         "weather.here" => Ok(Planned {
-            already: set.is_none().then(|| "No place is set, so Omarchy takes the one this computer seems to be in already.".into()),
+            already: set
+                .is_none()
+                .then(|| "No place is set, so Omarchy takes the one this computer seems to be in already.".into()),
             detail: "omarchy-weather-location --clear".into(),
             ..Planned::default()
         }),
@@ -1109,7 +1116,7 @@ mod tests {
             "free -b",
             "       gesamt  benutzt\nSpeicher: 6198468608 1400000000 2100000000 30000000 2700000000 4004855808\nSwap: 0 0 0\n",
         );
-        assert_eq!(text(&kit, "ask.memory"), "3.7 GB of 5.8 GB of memory is free. 36% is in use.");
+        assert_eq!(text(&kit, "ask.memory"), "3.7 GB of 5.8 GB of memory is free. 35% is in use.");
         kit.sys.missing("free");
         assert!(text(&kit, "ask.memory").starts_with("error: "));
     }

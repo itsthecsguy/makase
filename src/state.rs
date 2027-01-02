@@ -29,6 +29,7 @@ use crate::system::{words, Paths, System};
 use crate::timers;
 
 mod menus;
+mod told;
 mod ways;
 
 /// What the words of a request make of it.
@@ -1067,6 +1068,12 @@ fn asks_without_a_verb(text: &str) -> bool {
     // Whether it is on is not its name.
     let is_its_name = has("name") && matches!(topic, Switched(_) | Bluetooth);
     is_told && !is_its_name && !is_set && !has(ORDERS) && beside(text, topic).is_empty()
+}
+
+/// The same question as a card takes it, for one that no phrase of the cards fits.
+pub fn fact_asked(request: &str) -> Option<String> {
+    let text = plain(request);
+    told::asked(&text).map(String::from).or_else(|| Some(format!("installed here {}", told::app_asked(&text)?)))
 }
 
 /// The entries of the menu, the newest Omarchy's first, for "where is the setting for

@@ -535,7 +535,6 @@ ask.lid	say	[does|will|would] [it|this|<my> <computer>] [sleep|suspend|go to sle
 ask.lid	say	what does <my> [lid|laptop lid|computer|laptop] do when (it's|it is|i) [closed|shut|close it|close the lid|shut it|shut the lid]
 ask.lid	say	can i [close|shut] (<my>) [lid|laptop|laptop lid] (and|without|with) [keep it running|it going to sleep|it sleeping|music still playing|keep the music going|leave it on|a monitor connected|an external monitor]
 ask.lid	say	(<what>) (the) lid [setting|settings|behavior|behaviour|action]
-ask.lid	may	[where|how] [can i|do i] [change|set|choose|configure] what [the lid does|closing the lid does|happens when i close the lid]
 fp	list	[fingerprint|fingerprints|fingerprint login|fingerprint unlock|finger print|fingerprint reader|fingerprint sensor|fingerprint scanner|touch id]
 ask.fingerprint	say	is <my> <fp> [set up|on|enabled|registered|enrolled|configured|working|active|saved|supported|stored]
 ask.fingerprint	say	[do i|does this|does <my> <computer>|does it] have (a|an|any|my) <fp> (set up|registered|saved|enrolled)
@@ -545,35 +544,34 @@ ask.fingerprint	say	how many [fingerprints|fingers] [are|have i|do i have] [set 
 ask.printers	say	[what|which] [printers|printer] [do i have|are there|are set up|is set up|have i got|are installed|is the default|is default|am i using|is this using|can i use|are connected|is connected|is selected]
 ask.printers	say	<what> <my> (default|current) printer
 ask.printers	say	[is there|do i have|have i got] (a|any) printer (set up|here|connected|installed)
-ask.printers	say	is <my> printer [set up|connected|installed|there|added|detected|found]
+ask.printers	say	is <my> printer [set up|installed|there|added|detected|found]
 ask.printers	say	(list|list all|show|show me) (my|the) printers
 ask.agent	say	[what|which] (ai|coding) (coding) [agent|assistant] [is|am i|do i] [<my> default|the default|default|using|set|use|set up|used|selected]
 ask.agent	say	<what> <my> (default) [ai|coding|ai coding] [agent|assistant|model]
 ask.agent	say	<what> <my> default [agent|assistant|ai]
 ask.agent	say	[what|which] ai (agent) [am i using|is set up|do i use|does omarchy use|is this using|is the default|does this use]
 ask.dictation	say	[what|which] (app|program|tool|backend|thing) (does|is) [dictation|voice typing] [use|using|set to|set up with]
-ask.dictation	say	[what|which] (dictation|voice typing|speech to text) [app|tool|program|backend|engine] [am i using|is set up|is the default|do i use|is used|is selected|is this|is set|do i have]
+ask.dictation	say	[what|which] [dictation|voice typing|speech to text] [app|tool|program|backend|engine] [am i using|is set up|is the default|do i use|is used|is selected|is this|is set|do i have]
 ask.dictation	say	<what> <my> (default) [dictation|voice typing] (app|tool|program|backend|engine)
 ask.dictation	say	is [dictation|voice typing] [set up|installed|working|available|ready|on|enabled]
 ask.files_app	say	<what> <my> (default) [file manager|files app|file browser|file explorer]
 ask.files_app	say	[what|which] [file manager|file browser|file explorer|files app] [do i have|is this|am i using|is the default|does omarchy use|is my default|do i use|is set]
 ask.files_app	say	[what|which] (app|program) [opens|open] [folders|my folders|my files]
-ask.installed	say	is {name} installed (here|on here|on this|on <my> <computer>|already|yet)
-ask.installed	say	[do i|does this|does <my> <computer>] have {name} installed (already|yet)
-ask.installed	say	have i (already|got) [installed|install] {name} (already|yet)
-ask.installed	say	did i (already) install {name} (already|yet)
 ask.app_version	say	[what|which] version of {app} [is this|do i have|have i got|am i on|am i running|is installed|is it|am i using|is here|is on this|is running]
 ask.app_version	say	<what> the version of {app}
 ask.app_version	say	(<tell>) (the|my) {app} version
 ask.app_version	say	<what> <my> {app} version
 ask.app_version	say	[what|which] {app} version [is this|do i have|have i got|am i on|am i running|is installed|is it]
 ask.app_version	say	[what|which] version is {app} (on|at)
-conf	list	[config|configuration|settings|config file|config files|configuration files|dotfiles|configs|settings file|settings files|configuration file]
+ask.installed	say	installed here {name}
+conf	list	[config|configuration|config file|config files|configuration files|dotfiles|configs|settings file|settings files|configuration file]
 owner	list	[omarchy|hyprland|the desktop|the window manager|omarchy's|hyprland's]
-ask.config	say	where [is|are] (the|my|all|all my) (<owner>) <conf> (kept|saved|stored|located|at)
+ask.config	say	where [is|are] (the|my|all|all my) [config|configuration|config file|config files|configuration files|dotfiles|configs|settings file|settings files] (kept|saved|stored|located|at)
+ask.config	say	where [is|are] (the|my|all|all my) <owner> <conf> (kept|saved|stored|located|at)
 ask.config	say	where [is|are] the <conf> [of|for] <owner> (kept|saved|stored|located)
-ask.config	say	where (does|do) [omarchy|hyprland|the desktop] [keep|store|save|put|have] (its|the|my|all its|their) <conf>
-ask.config	say	where (can|do) i find (the|my) (<owner>) <conf>
+ask.config	say	where (does|do) [omarchy|hyprland|the desktop] [keep|store|save|put|have] (its|the|my|all its|their) [settings|config|configuration|config files|configs|dotfiles]
+ask.config	say	where (can|do) i find (the|my) [config|configuration|config file|config files|configuration files|dotfiles|configs|settings file|settings files]
+ask.config	say	where (can|do) i find (the|my) <owner> <conf>
 ask.config	say	[what|which] file [is|are|has|holds|do i edit for] (the|my|for the) (<owner>) [keybindings|keybinds|shortcuts|monitor settings|keyboard settings|mouse settings|bar settings|autostart|startup programs|window rules|bindings] (in|kept in|saved in|stored in|for)
 ask.config	say	where are (the|my) [keybindings|keybinds|shortcuts|key bindings|startup programs|autostart programs|bar settings] [kept|saved|stored|defined|configured|written down]
 ask.icons	say	[what|which] [icons|icon set|icon theme|icon pack] [am i using|is this|are these|is set|are set|is active|is on|is in use|are in use|do i use|is selected|do i have on|are used]
@@ -599,13 +597,13 @@ ask.screen_here	say	[what|which] <screen> [am i on|am i looking at|is this|am i 
 ask.screen_here	say	<what> <my> [active|current|focused] <screen> (called)
 ask.screen_here	say	<what> this <screen> called
 ask.screen_here	say	<what> the name of this <screen>
-ask.window	say	[what|which] [window|app|program|application] [has focus|is focused|is active|am i in|am i on|is in front|is in use|has the focus|has the keyboard|is this|am i using|is selected|is on top]
-ask.window	say	<what> <my> [active|current|focused] [window|app|program]
+ask.window	say	[what|which] [window|app|program|application] [has focus|is focused|is active|is in use|has the focus|has the keyboard|is selected|is on top]
+ask.window	say	<what> <my> [active|focused] [window|app|program]
 ask.window	say	is this [window|app] [floating|tiled|tiling|pinned|full screen|fullscreen|maximized|maximised|a floating one] (or tiled|or floating)
-ask.window	say	<what> this [window|app] [called|doing|set to]
-ask.window	say	<what> the [name|title] of this [window|app]
+ask.window	say	[how is|is] this [window|app] shown
+ask.window	say	<what> the title of this [window|app]
 pad	list	[scratchpad|scratch pad|the scratchpad|my scratchpad|scratchpad workspace]
-ask.scratchpad	say	<what> [in|on|inside] (the|my) [scratchpad|scratch pad]
+ask.scratchpad	say	<what> [in|inside] (the|my) [scratchpad|scratch pad]
 ask.scratchpad	say	is (there) [anything|something] [in|on|left in|hiding in|hidden in] (the|my) [scratchpad|scratch pad]
 ask.scratchpad	say	is (the|my) [scratchpad|scratch pad] empty
 ask.scratchpad	say	[what|which] [windows|apps|window|app] [are|is|do i have|did i put] [in|on] (the|my) [scratchpad|scratch pad]
@@ -633,10 +631,6 @@ ask.quiet_keeps	say	[do|will|would] i [lose|miss|still get|still see|still have]
 ask.quiet_keeps	say	are (<my>|incoming|new|missed) <alert> [deleted|lost|kept|saved|gone|dropped|stored] [in|during|on|while in|while on|with|when i use] <hush> (on)
 ask.quiet_keeps	say	can i [see|read|get] (<my>|the) <alert> (i missed) [after|from] <hush> (later)
 ask.alerts	say	how many (missed|new|unread|old|recent) <alert> [did i miss|do i have|have i missed|are there|have i got|did i get|came in|have i had|are waiting|were there] (today|while i was away|so far)
-ask.alerts	say	did i (miss|get) (any|some) (new) [notifications|alerts|popups|messages] (today|while i was away)
-ask.alerts	say	[do i have|are there|have i got] (any|some) (missed|new|unread|waiting) [notifications|alerts|popups] (today|waiting)
-ask.alerts	say	have i [missed|got|had] (any|some) [notifications|alerts|popups] (today|while i was away)
-ask.alerts	may	any (new|missed|unread) [notifications|alerts|popups]
 pad-of	list	[touchpad|trackpad|track pad|touch pad]
 ask.gestures	say	[what|which] (<pad-of>|trackpad|swipe|finger) gestures [are there|do i have|can i use|work|does omarchy have|does it have|exist|are available|does this have]
 ask.gestures	say	(<what>) (are) (the|my) (<pad-of>|trackpad|swipe) gestures (here|on this|on omarchy|in omarchy)
@@ -690,3 +684,14 @@ ask.weather	say	que tiempo hace (hoy|aqui|ahora|fuera)
 ask.weather	say	como esta el (tiempo|clima) (hoy|aqui|ahora)
 ask.weather	say	quel temps fait-il (aujourd'hui|ici|dehors|maintenant)
 ask.weather	say	quelle est la meteo (aujourd'hui|ici)
+ask.plugins	say	[what|which] (shell|omarchy|bar) plugins [are|do i have|have i got] (on|enabled|installed|active|running|turned on)
+ask.plugins	say	(<what>) (<tell>) (me) (list|list all) <my> [shell|omarchy|enabled|installed] plugins
+ask.plugins	say	how many (shell|omarchy) plugins [do i have|are on|are enabled|are installed]
+ask.plugins	say	[do i have|are there] any (shell|omarchy) plugins (on|installed|enabled)
+ask.webcam	say	[do i have|is there|does this have|does <my> <computer> have|have i got] (a|any) [webcam|camera] (here|connected|plugged in|on this|in this)
+ask.webcam	say	is <my> [webcam|camera] [connected|plugged in|detected|found|there|recognized|seen|showing up|available]
+ask.webcam	say	[what|which] [webcam|camera|webcams|cameras] [do i have|is this|is there|are there|is connected|are connected|does this have|have i got]
+ask.webcam	say	[does it|does <my> <computer>|can it] [see|detect|find|recognize] <my> [webcam|camera]
+ask.mirrored	say	[is|are] <my> (laptop|other|second|external|both|two) [screen|screens|display|displays|monitor|monitors] (being) [mirrored|mirroring|duplicated|showing the same|the same|cloned]
+ask.mirrored	say	[is|am i|is there] (screen|display) mirroring (on|off|active|enabled|my screen)
+ask.mirrored	say	[do|does] <my> (both|two|other) [screens|monitors|displays] show the same (thing|picture)

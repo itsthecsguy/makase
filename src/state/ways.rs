@@ -112,7 +112,7 @@ const WAYS: &[Way] = &[
         "",
         &["Next window in group", "Previous window in group"],
     ),
-    way("window into group, add window group, move window group, put window group, window group", "add into put move tab join", "", &["Toggle window grouping", "Move window to group on left"]),
+    way("window into group, add window group, move window group, put window group", "add into put move tab join", "", &["Toggle window grouping", "Move window to group on left"]),
     way("show time, see time, what time, shows time, tell time, see clock, show clock", "show shows see tell what check clock without bar", "", &["Show time"]),
     way("world clock, time zones, other time zones, time cities, world time", "world clock show see cities time zones", "", &["World clock"]),
     way("webcam bigger, webcam larger, camera bigger, enlarge webcam, grow webcam, webcam size, resize webcam, overlay bigger", "overlay picture bigger larger size resize enlarge grow webcam camera recording during while", "", &["Make webcam overlay larger", "Make webcam overlay smaller"]),
@@ -167,7 +167,7 @@ const WAYS: &[Way] = &[
     way("hide bar, show bar, top bar, bring back bar, toggle bar, hide top bar", "hide show toggle bring top menu status gone", "", &["Toggle top bar"]).not("dock background"),
     way("window gaps, toggle gaps, remove gaps, gaps", "toggle remove turn off on space between", "", &["Toggle window gaps"]),
     way("close notification, clear notifications, dismiss all notifications, clear all notifications", "all clear dismiss close once", "", &["Dismiss all notifications"]),
-    way("monitor settings, display settings, monitor setting, resolution setting, monitor panel, display panel, refresh rate setting, arrange monitors", "settings setting panel resolution refresh rate arrange change", "", &["Display"]),
+    way("monitor settings, display settings, monitor setting, resolution setting, display resolution, screen resolution, set resolution, monitor panel, display panel, refresh rate setting, arrange monitors", "settings setting panel resolution refresh rate arrange change set", "", &["Display"]),
     way("sound settings, audio settings, sound setting, audio panel, sound panel, volume settings, microphone settings, speaker settings", "settings setting panel volume mic microphone speaker", "", &["Audio"]),
     way("network settings, wifi settings, internet settings, network panel, wifi panel, wifi setting", "settings setting panel", "", &["Network"]),
     way("bluetooth settings, bluetooth panel, bluetooth menu, pair bluetooth, connect bluetooth, pair headphones, pair device, connect headphones", "settings setting panel pair connect headphones speaker mouse keyboard controller device devices menu add", "", &["Bluetooth"]),
@@ -603,7 +603,11 @@ fn number(what: &str) -> Option<u8> {
 
 /// The first of a table that fits, with more words that say nothing in it.
 pub(super) fn find_in(table: &'static [Way], idle: &str, what: &str) -> Option<&'static Way> {
-    let what = what.replace("fullscreen", "full screen").replace("shutdown", "shut down").replace("logout", "log out").replace("wi-fi", "wifi");
+    let what = what
+        .replace("fullscreen", "full screen")
+        .replace("shutdown", "shut down")
+        .replace("logout", "log out")
+        .replace("wi-fi", "wifi");
     // That one is no keyboard, and "lock the keyboard" is about one.
     let what = what.replace("keyboard shortcut", "shortcut").replace("keyboard key", "key");
     let numbered = number(&what).map(|number| number.to_string());

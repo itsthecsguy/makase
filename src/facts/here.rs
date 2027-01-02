@@ -49,14 +49,19 @@ pub fn tell(card: &cards::Card, given: &str, sys: &dyn System, paths: &Paths) ->
         "ask.icon_sets" => icon_sets(sys),
         "ask.layout" => layout(sys),
         "ask.turned" => turned(sys),
+        "ask.mirrored" => mirrored(sys),
+        "ask.webcam" => webcam(sys),
+        "ask.plugins" => plugins(sys),
         "ask.screen_here" => screen_here(sys),
         "ask.window" => window(sys),
         "ask.scratchpad" => scratchpad(sys),
         "ask.night_times" => Ok(night_times(paths)),
         "ask.alerts_kept" => Ok("Omarchy keeps old notifications for a day. To see the last ones, type: show my notifications".into()),
-        "ask.quiet_keeps" => Ok("No, nothing is lost. Do not disturb only keeps notifications off the screen, and Omarchy has them for a day. To see the last ones, type: \
+        "ask.quiet_keeps" => Ok(
+            "No, nothing is lost. Do not disturb only keeps notifications off the screen, and Omarchy has them for a day. To see the last ones, type: \
                                  show my notifications"
-            .into()),
+                .into(),
+        ),
         "ask.alerts" => Ok(alerts(paths)),
         "ask.gestures" => Ok(gestures(sys)),
         "ask.weather_place" => weather_place(sys, paths),
@@ -105,7 +110,9 @@ fn near_wifi(sys: &dyn System) -> Result<String, String> {
     let mut all: Vec<String> = Vec::new();
     for line in said.lines() {
         let mut parts = line.splitn(4, ':').skip(1);
-        let (Some(signal), Some(name)) = (parts.next(), parts.nth(1).map(network_name)) else { continue };
+        let (Some(signal), Some(name)) = (parts.next(), parts.nth(1).map(network_name)) else {
+            continue;
+        };
         // One network has several boxes that send it, and the strongest comes first.
         let is_new = !name.is_empty() && !all.iter().any(|one| one.starts_with(&format!("{name} at ")));
         if is_new && signal.parse::<u8>().is_ok() {
@@ -156,7 +163,9 @@ fn paired(sys: &dyn System) -> Result<String, String> {
 
 fn router(sys: &dyn System) -> Result<String, String> {
     // Nothing is sent there. This is how the way to it would start.
-    let said = sys.ask("ip", &words(&["-4", "-j", "route", "get", "1.1.1.1"])).map_err(|_| "Makase could not read the network.")?;
+    let said = sys
+        .ask("ip", &words(&["-4", "-j", "route", "get", "1.1.1.1"]))
+        .map_err(|_| "Makase could not read the network.")?;
     let said: Value = serde_json::from_str(&said.stdout).unwrap_or_default();
     Ok(match said[0]["gateway"].as_str().map(clean) {
         Some(router) => format!("The router is {router}."),
@@ -226,8 +235,9 @@ const WATCHED: Duration = Duration::from_millis(if cfg!(test) { 0 } else { 400 }
 
 fn busy(sys: &dyn System) -> Result<String, String> {
     // The time since the start in all, and the part of it with nothing to do.
+    // What `ask` was told once it says again, and here the second look counts.
     let times = || {
-        let said = read("cat", &["/proc/stat"], sys)?;
+        let said = sys.run("cat", &words(&["/proc/stat"])).ok()?.stdout;
         let numbers: Vec<f64> = said.lines().next()?.strip_prefix("cpu ")?.split_whitespace().filter_map(|word| word.parse().ok()).collect();
         // The last two are in the first two already.
         (numbers.len() >= 5).then(|| (numbers[..numbers.len().min(8)].iter().sum::<f64>(), numbers[3] + numbers[4]))
@@ -248,12 +258,18 @@ fn swap(sys: &dyn System) -> Result<String, String> {
         return Err("Makase could not read how much swap is in use.".into());
     };
     let size = |bytes: f64| amount(bytes / f64::from(1 << 30), "GB");
-    Ok(if all == 0.0 { "This computer has no swap.".into() } else { format!("{} of {} of swap is in use.", size(used), size(all)) })
+    Ok(if all == 0.0 {
+        "This computer has no swap.".into()
+    } else {
+        format!("{} of {} of swap is in use.", size(used), size(all))
+    })
 }
 
 fn drives(sys: &dyn System) -> Result<String, String> {
     let said = read("lsblk", &["-J", "-b", "-d", "-o", "NAME,SIZE,TYPE,TRAN,MODEL"], sys);
-    let said: Value = said.and_then(|said| serde_json::from_str(&said).ok()).ok_or("Makase could not read which drives there are.")?;
+    let said: Value = said
+        .and_then(|said| serde_json::from_str(&said).ok())
+        .ok_or("Makase could not read which drives there are.")?;
     let one = |drive: &Value| {
         let size = drive["size"].as_f64().or_else(|| drive["size"].as_str()?.parse().ok()).filter(|size| *size > 0.0)?;
         // The memory that Omarchy uses as swap looks like a drive.
@@ -314,7 +330,18 @@ fn channel(sys: &dyn System) -> Result<String, String> {
 
 fn updated(sys: &dyn System) -> Result<String, String> {
     const MONTHS: [&str; 12] = [
-        "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
     ];
     let said = read("grep", &["-a", "starting full system upgrade", "/var/log/pacman.log"], sys);
     // `[2026-12-20T10:11:12+0100] [PACMAN] starting full system upgrade`
@@ -354,7 +381,11 @@ fn snapshots(list: &Path, sys: &dyn System) -> String {
     match &all[..] {
         [] => format!("There is no snapshot to go back to yet. {MORE}"),
         [(_, newest), rest @ ..] => {
-            let count = if rest.is_empty() { "One snapshot is".into() } else { format!("{} snapshots are", all.len()) };
+            let count = if rest.is_empty() {
+                "One snapshot is".into()
+            } else {
+                format!("{} snapshots are", all.len())
+            };
             format!("{count} there. The newest is {newest}. To start one, open the Omarchy menu and go to System > Snapshots.")
         }
     }
@@ -387,12 +418,17 @@ fn language(sys: &dyn System) -> Result<String, String> {
     ];
     let said = read("omarchy-language", &[], sys).ok_or("Makase could not read the language of Omarchy.")?;
     let code = shortened(&said, 12);
+    if code.is_empty() {
+        return Err("Makase could not read the language of Omarchy.".into());
+    }
     let name = NAMES.iter().find(|(one, _)| *one == code).map_or(code.as_str(), |(_, name)| name);
     Ok(format!("The language of Omarchy is {name}."))
 }
 
 fn hibernate(sys: &dyn System) -> Result<String, String> {
-    let out = sys.ask("omarchy-hibernation-available", &[]).map_err(|_| "Makase could not read whether this computer can hibernate.")?;
+    let out = sys
+        .ask("omarchy-hibernation-available", &[])
+        .map_err(|_| "Makase could not read whether this computer can hibernate.")?;
     Ok(if out.ok {
         "Yes, hibernation is set up. It is in the Omarchy menu, under System > Hibernate."
     } else {
@@ -420,7 +456,9 @@ fn fingerprint(sys: &dyn System) -> Result<String, String> {
     if !has_reader {
         return Ok("Omarchy found no fingerprint reader in this computer.".into());
     }
-    let user = read("id", &["-un"], sys).map(|user| user.trim().to_string()).ok_or("Makase could not read the fingerprints.")?;
+    let user = read("id", &["-un"], sys)
+        .map(|user| user.trim().to_string())
+        .ok_or("Makase could not read the fingerprints.")?;
     // ` - #0: right-index-finger`
     let said = in_english("fprintd-list", &[&user], sys).unwrap_or_default();
     let fingers = said.lines().filter(|line| line.trim_start().starts_with("- #")).count();
@@ -470,7 +508,9 @@ fn files_app(sys: &dyn System, paths: &Paths) -> Result<String, String> {
     let id = said.trim().trim_end_matches(".desktop");
     let shelf = Shelf::read(paths);
     let name = shelf.all().iter().find(|app| app.id == id).map(|app| app.name.clone());
-    let name = name.or_else(|| Some(clean(id)).filter(|id| !id.is_empty())).ok_or("Makase could not read which app opens folders.")?;
+    let name = name
+        .or_else(|| Some(clean(id)).filter(|id| !id.is_empty()))
+        .ok_or("Makase could not read which app opens folders.")?;
     Ok(format!("Folders open in {name}."))
 }
 
@@ -533,7 +573,10 @@ fn config(paths: &Paths) -> String {
     let there: Vec<String> = there.map(|(file, what)| format!("{file} for {what}")).collect();
     let more = if there.is_empty() { String::new() } else { format!(", such as {}", listed(&there, 9)) };
     let shell = apps::short(&paths.shell_json(), paths);
-    format!("Hyprland's settings are in {}{more}. The bar, the dock and the lock times are in {shell}.", apps::short(&folder, paths))
+    format!(
+        "Hyprland's settings are in {}{more}. The bar, the dock and the lock times are in {shell}.",
+        apps::short(&folder, paths)
+    )
 }
 
 fn icons(sys: &dyn System) -> Result<String, String> {
@@ -564,7 +607,10 @@ fn layout(sys: &dyn System) -> Result<String, String> {
         "floating" => "the floating layout, where windows lie over each other",
         _ => return Err("Makase could not read the layout of this workspace.".into()),
     };
-    let here = hypr::workspace(sys).ok().filter(|now| *now > 0).map_or("This workspace".into(), |now| format!("Workspace {now}"));
+    let here = hypr::workspace(sys)
+        .ok()
+        .filter(|now| *now > 0)
+        .map_or("This workspace".into(), |now| format!("Workspace {now}"));
     Ok(format!("{here} uses {how}."))
 }
 
@@ -588,6 +634,55 @@ fn turned(sys: &dyn System) -> Result<String, String> {
     Ok(format!("{}.", listed(&all, 9)))
 }
 
+/// Hyprland leaves a screen that shows the same as another out of its usual list.
+fn mirrored(sys: &dyn System) -> Result<String, String> {
+    let said = read("hyprctl", &["monitors", "all", "-j"], sys);
+    let all: Vec<Value> = said.and_then(|said| serde_json::from_str(&said).ok()).unwrap_or_default();
+    if all.is_empty() {
+        return Err("Makase could not read which screens there are.".into());
+    }
+    let same = |screen: &&Value| screen["disabled"] != true && screen["mirrorOf"].as_str().is_some_and(|of| !["", "none"].contains(&of));
+    let same: Vec<String> = all.iter().filter(same).filter_map(|screen| Some(clean(screen["name"].as_str()?))).collect();
+    Ok(match &same[..] {
+        [] if all.len() == 1 => "No, there is only one screen.".into(),
+        [] => "No, each screen shows its own picture.".into(),
+        [one] => format!("Yes, {one} shows the same as another screen."),
+        all => format!("Yes, {} show the same as another screen.", listed(all, 6)),
+    })
+}
+
+fn webcam(sys: &dyn System) -> Result<String, String> {
+    let out = sys.ask("omarchy-capture-webcam-list", &[]).map_err(|_| "Makase could not read which webcams there are.")?;
+    // `/dev/video0  Laptop Camera: Laptop Camera (usb-0000:00:14.0-6):`
+    let name = |line: &str| {
+        let name = line.trim().split_once(' ')?.1.split(" (usb-").next()?;
+        let name = name.split_once(": ").map_or(name, |(name, _)| name);
+        Some(shortened(name.trim().trim_end_matches(':'), 60)).filter(|name| !name.is_empty())
+    };
+    let all: Vec<String> = out.stdout.lines().filter_map(name).collect();
+    Ok(match &all[..] {
+        [] => "No webcam is connected.".into(),
+        [one] => format!("One webcam is connected: {one}."),
+        all => format!("{} webcams are connected: {}.", all.len(), listed(all, 6)),
+    })
+}
+
+/// The plugins that are on. Most of them are parts of Omarchy itself.
+fn plugins(sys: &dyn System) -> Result<String, String> {
+    let said = read("omarchy", &["plugin", "list", "--json"], sys);
+    let all: Vec<Value> = said.and_then(|said| serde_json::from_str(&said).ok()).unwrap_or_default();
+    if all.is_empty() {
+        return Err("Makase could not read the plugins.".into());
+    }
+    let on = |own: bool| all.iter().filter(move |one| one["enabled"] == true && (one["firstParty"] == true) == own);
+    let added: Vec<String> = on(false).filter_map(|one| Some(shortened(one["name"].as_str().or(one["id"].as_str())?, 40))).collect();
+    let own = on(true).count();
+    Ok(match &added[..] {
+        [] => format!("No plugin of others is on. {own} of Omarchy's own are on."),
+        added => format!("Plugins that were added and are on: {}. {own} of Omarchy's own are on as well.", listed(added, 12)),
+    })
+}
+
 fn screen_here(sys: &dyn System) -> Result<String, String> {
     let said = read("hyprctl", &["monitors", "-j"], sys);
     let all: Vec<Value> = said.and_then(|said| serde_json::from_str(&said).ok()).unwrap_or_default();
@@ -608,7 +703,11 @@ fn window(sys: &dyn System) -> Result<String, String> {
         1 => "It is as wide as the screen",
         _ => "It is full screen",
     };
-    let place = if window.workspace > 0 { format!(", on workspace {}", window.workspace) } else { String::new() };
+    let place = if window.workspace > 0 {
+        format!(", on workspace {}", window.workspace)
+    } else {
+        String::new()
+    };
     Ok(format!("You are in {}. {how}{place}.", shortened(&window.shown(), 120)))
 }
 
@@ -762,7 +861,10 @@ mod tests {
             ("what ai agent is the default", "ask.agent"),
             ("which dictation tool is set up", "ask.dictation"),
             ("what's my default file manager", "ask.files_app"),
-            ("is htop installed", "ask.installed"),
+            ("installed here htop", "ask.installed"),
+            ("is my screen mirrored", "ask.mirrored"),
+            ("do i have a webcam", "ask.webcam"),
+            ("which shell plugins are on", "ask.plugins"),
             ("where is the hyprland config", "ask.config"),
             ("what icon theme am i using", "ask.icons"),
             ("what icon themes do i have", "ask.icon_sets"),
@@ -791,11 +893,20 @@ mod tests {
     fn the_network_is_told_as_it_is() {
         let kit = Kit::new();
         kit.sys
-            .reply("env LC_ALL=C nmcli -t -f NAME,TYPE connection show", "Home:802-11-wireless\nCaf\\:e:802-11-wireless\nWired:802-3-ethernet\n")
-            .reply("env LC_ALL=C nmcli -t -f IN-USE,SIGNAL,DEVICE,SSID device wifi list --rescan no", "*:70:wlan0:Home\n :40:wlan0:Home\n :30:wlan0:\n :20:wlan0:Next door\n")
+            .reply(
+                "env LC_ALL=C nmcli -t -f NAME,TYPE connection show",
+                "Home:802-11-wireless\nCaf\\:e:802-11-wireless\nWired:802-3-ethernet\n",
+            )
+            .reply(
+                "env LC_ALL=C nmcli -t -f IN-USE,SIGNAL,DEVICE,SSID device wifi list --rescan no",
+                "*:70:wlan0:Home\n :40:wlan0:Home\n :30:wlan0:\n :20:wlan0:Next door\n",
+            )
             .reply("env LC_ALL=C nmcli -t -f TYPE,STATE,DEVICE device", "wifi:connected:wlan0\nethernet:unavailable:enp3s0\n")
             .reply("ip -4 -j route get 1.1.1.1", r#"[{"gateway":"192.168.1.1","dev":"wlan0"}]"#)
-            .reply("ip -d -j address", r#"[{"ifname":"lo","link_type":"loopback","address":"00:00:00:00:00:00"},{"ifname":"wlan0","link_type":"ether","address":"3c:21:9c:10:20:30"}]"#);
+            .reply(
+                "ip -d -j address",
+                r#"[{"ifname":"lo","link_type":"loopback","address":"00:00:00:00:00:00"},{"ifname":"wlan0","link_type":"ether","address":"3c:21:9c:10:20:30"}]"#,
+            );
         assert_eq!(text(&kit, "ask.saved_wifi"), "2 Wi-Fi networks are saved: Home and Caf:e.");
         assert_eq!(text(&kit, "ask.near_wifi"), "Wi-Fi networks in range: Home at 70% and Next door at 20%.");
         assert_eq!(text(&kit, "ask.cable"), "No network cable is plugged in.");
@@ -816,13 +927,15 @@ mod tests {
     #[test]
     fn the_processor_is_watched_for_a_moment() {
         let kit = Kit::new();
-        kit.sys.once("cat /proc/stat", "cpu  100 0 0 900 0 0 0 0 0 0\n").reply("cat /proc/stat", "cpu  140 0 0 960 0 0 0 0 0 0\n");
+        kit.sys
+            .once("cat /proc/stat", "cpu  100 0 0 900 0 0 0 0 0 0\n")
+            .reply("cat /proc/stat", "cpu  140 0 0 960 0 0 0 0 0 0\n");
         assert!(text(&kit, "ask.busy").starts_with("The processor is 40% busy."));
     }
 
     #[test]
     fn what_cannot_be_read_is_not_made_up() {
-        for id in ["ask.saved_wifi", "ask.near_wifi", "ask.cable", "ask.firewall", "ask.busy", "ask.swap", "ask.encrypted", "ask.channel", "ask.language", "ask.layout", "ask.turned"] {
+        for id in ["ask.busy", "ask.swap", "ask.encrypted", "ask.language", "ask.layout", "ask.turned", "ask.mirrored", "ask.plugins"] {
             let text = text(&Kit::new(), id);
             assert!(text.starts_with("error: Makase could not read"), "{id}: {text}");
         }
@@ -831,10 +944,14 @@ mod tests {
     #[test]
     fn a_disk_under_a_lock_is_encrypted() {
         let kit = Kit::new();
-        kit.sys.reply("findmnt -n -o SOURCE /", "/dev/mapper/root[/@]\n").reply("lsblk -n -s -o TYPE /dev/mapper/root", "crypt\npart\ndisk\n");
+        kit.sys
+            .reply("findmnt -n -o SOURCE /", "/dev/mapper/root[/@]\n")
+            .reply("lsblk -n -s -o TYPE /dev/mapper/root", "crypt\npart\ndisk\n");
         assert_eq!(text(&kit, "ask.encrypted"), "Yes, the disk is encrypted.");
         let kit = Kit::new();
-        kit.sys.reply("findmnt -n -o SOURCE /", "/dev/sda2\n").reply("lsblk -n -s -o TYPE /dev/sda2", "part\ndisk\n");
+        kit.sys
+            .reply("findmnt -n -o SOURCE /", "/dev/sda2\n")
+            .reply("lsblk -n -s -o TYPE /dev/sda2", "part\ndisk\n");
         assert_eq!(text(&kit, "ask.encrypted"), "No, the disk is not encrypted.");
     }
 

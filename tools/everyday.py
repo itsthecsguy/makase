@@ -239,6 +239,9 @@ TOLD = {
     "ask.layout": [" uses the "],
     "ask.turned": ["is upright"],
     "ask.screen_here": ["on the screen"],
+    "ask.mirrored": ["its own picture"],
+    "ask.webcam": ["webcam is connected"],
+    "ask.plugins": ["own are on"],
     "ask.window": ["you are in"],
     "ask.scratchpad": ["scratchpad"],
     "ask.night_times": ["night light"],
@@ -256,6 +259,7 @@ case "$*" in
   "font list") cat "$work/fonts" ;;
   "menu keybindings --print"*) cat "$root/tests/fixtures/keys-4.6.2.txt" ;;
   "version") echo 4.6.2 ;;
+  "plugin list --json") echo '[{"id":"omarchy.bar","enabled":true,"firstParty":true,"name":"Bar"},{"id":"me.cats","enabled":true,"firstParty":false,"name":"Cats"}]' ;;
   "theme current") echo "Tokyo Night" ;;
   "theme bg current") echo "1-sunset.jpg" ;;
   "font current") echo "JetBrainsMono Nerd Font" ;;
@@ -354,7 +358,7 @@ case "$1" in
   DESKTOP) echo "$HOME/Desktop" ;;
 esac
 """,
-    "hyprctl": 'case "$*" in "monitors -j") cat "$work/monitors" ;; esac\n',
+    "hyprctl": 'case "$*" in "monitors -j" | "monitors all -j") cat "$work/monitors" ;; esac\n',
     "notify-send": "",
     "uwsm-app": "",
     "xdg-open": "",
@@ -451,6 +455,7 @@ case "$*" in
 esac
 """,
     "findmnt": "echo /dev/mapper/root\n",
+    "omarchy-capture-webcam-list": "echo '/dev/video0  Laptop Camera: Laptop Camera (usb-0000:00:14.0-6):'\n",
     "omarchy-channel-current": "echo stable\n",
     "omarchy-language": "echo en\n",
     "omarchy-hibernation-available": "",

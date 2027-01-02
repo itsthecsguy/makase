@@ -328,6 +328,14 @@ fn without_reason(request: &str, here: &Here) -> Read {
 /// What the cards make of a request. Nothing with `MAKASE_FAST=off`, and
 /// nothing of a slash command.
 fn read_cards(request: &str, here: &Here) -> Read {
+    match read_by_rule(request, here) {
+        // No card has a phrase for it. A question may still name what one tells.
+        Read::No if fast::enabled() && !slash::is(request) => state::fact_asked(request).map_or(Read::No, |way| reader::read(&way, here)),
+        read => read,
+    }
+}
+
+fn read_by_rule(request: &str, here: &Here) -> Read {
     if !fast::enabled() || slash::is(request) {
         return Read::No;
     }
