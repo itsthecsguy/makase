@@ -161,11 +161,13 @@ const ALONG: &[&str] = &[
 /// The words without those, and whether they were there. "Bring this along to
 /// workspace 5" says it too, and "send this along" does not.
 fn without_along<'a>(words: &[&'a str]) -> (Vec<&'a str>, bool) {
-    let found = ALONG.iter().find_map(|said| {
+    let found = ALONG.iter().filter_map(|said| {
         let said: Vec<&str> = said.split(' ').collect();
         let at = places(&said, words).next()?;
         Some((at, said.len()))
     });
+    // "Come with me" has "with me" in it.
+    let found = found.max_by_key(|(_, long)| *long);
     let brings = || words.first().is_some_and(|word| ["bring", "take", "carry"].contains(word));
     let found = found.or_else(|| words.iter().position(|word| *word == "along").filter(|_| brings()).map(|at| (at, 1)));
     let Some((at, long)) = found else { return (words.to_vec(), false) };
@@ -441,6 +443,7 @@ mod tests {
             ("make it bigger and smaller", "-"),
             ("make the text more big", "-"),
             ("increase it", "-"),
+            ("switch it up", "-"),
             ("i want to hide this", "window.min"),
             ("", "-"),
         ]);
