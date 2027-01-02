@@ -148,6 +148,7 @@ const NO_NAME: &[&str] = &[
 ];
 const RANGE: &str = "A reminder can be from 1 minute to 24 hours away, in whole minutes.";
 const OTHERS: &str = "Makase can only remind you, on this computer. Start with \"remind me\".";
+const LATER: &str = "Makase can remind you later, but it cannot do this at a later time.";
 const ONCE: &str = "A reminder comes once. Makase cannot repeat it or keep to a schedule.";
 /// The length of a pomodoro.
 const POMODORO: f64 = 25.0;
@@ -970,8 +971,13 @@ fn later(request: &str, now: (u32, u32), here: &Here) -> Option<String> {
     let tells = |reading: &Reading| reading.card.is_some_and(|card| matches!(card.how, How::Tell(_)));
     // "Close everything" can ask a question of its own, and is no less an order.
     let acts = ["close", "open", "play", "stop", "pause", "mute", "unmute", "restart"].contains(&first.to_lowercase().as_str()) && order.contains(' ');
-    let is_order = acts || starts && matches!(reader::read(&order, here), Read::One(reading) if !tells(&reading));
-    is_order.then(|| format!("Makase can remind you later, but it cannot do this at a later time. To do it now, type: {order}"))
+    let is_read = starts && matches!(reader::read(&order, here), Read::One(reading) if !tells(&reading));
+    // Whether it can be done at all is not known here: "turn on the night mode at 7".
+    let turns = ["turn", "switch"].contains(&first.to_lowercase().as_str());
+    match is_read || acts {
+        true => Some(format!("{LATER} To do it now, type: {order}")),
+        false => turns.then(|| LATER.into()),
+    }
 }
 
 /// The reminder or the timers a request asks for. `Read::No` for any other.
@@ -1232,7 +1238,7 @@ mod tests {
         let says = |request: &str| later(request, NOW, &kit.here());
         assert!(says("turn on the night light at 7").is_some_and(|says| says.ends_with("type: turn on the night light")));
         assert_eq!(says("we eat at 7"), None);
-        assert_eq!(says("turn on the kettle at 7"), None);
+        assert_eq!(says("turn on the night mode at 7").as_deref(), Some(LATER));
     }
 
     #[test]

@@ -631,9 +631,10 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
             && !said.windows(2).any(|two| two[0] == "get" && two[1] != "rid")
     };
     // It makes a reminder of what it cannot place, too. "Hang up" became one in
-    // ten minutes.
+    // ten minutes. "Battery ok for a 2 hour movie?" has a length and wants none.
     let makes_up_a_time = |action: &Action| {
-        matches!(action, Action::Cmd { argv } if argv.len() > 1 && argv[0] == "reminder" && argv[1].starts_with(|c: char| c.is_ascii_digit())) && !cover::names_a_time(text)
+        matches!(action, Action::Cmd { argv } if argv.len() > 1 && argv[0] == "reminder" && argv[1].starts_with(|c: char| c.is_ascii_digit()))
+            && (!cover::names_a_time(text) || remind::is_about_something_else(text))
     };
     if is_fallback || actions.iter().any(|action| lists_packages(action) || makes_up_a_time(action)) {
         return Some(NO_IDEA.into());
@@ -641,10 +642,6 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
     // The model had something else in mind, and a word of the request is for
     // nothing in its plan. Such a plan was wrong far more often than right.
     let asks_for_it = || {
-        // "Battery ok for a 2 hour movie?" has a length in it and wants no reminder.
-        if actions.iter().all(request::is_reminder) && remind::is_about_something_else(text) {
-            return false;
-        }
         let left = cover::left_over(text, actions);
         // "Keep awake until the download is done" asks for it in front, and the
         // rest says how long.
