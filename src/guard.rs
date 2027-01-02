@@ -454,6 +454,11 @@ pub fn is_taken_back(request: &str) -> bool {
         // "Turn on light mode oh no" needs no comma.
         return !has_text || (start..plain.len()).any(is_apart);
     }
+    // "Don't shut down, cancel it" says the same twice, and takes back a timer.
+    let first = plain.iter().position(|word| !one_of(word, POLITE) && !one_of(word, AROUND)).unwrap_or(0);
+    if one_of(&plain[first], "don't dont cancel stop abort") || plain[first] == "do" && plain.get(first + 1).is_some_and(|next| next == "not") {
+        return false;
+    }
     (1..plain.len()).any(|at| is_apart(at) && BACK.contains(&plain[at..].join(" ").trim()))
 }
 
@@ -698,6 +703,8 @@ mod tests {
             "open firefox please, thank you",
             "remind me in 5 minutes to say no",
             "is the wifi on, yes or no",
+            "actually don't shut down, cancel it",
+            "don't shut down after all, never mind",
         ] {
             assert!(!is_taken_back(no), "{no}");
         }

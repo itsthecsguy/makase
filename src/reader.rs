@@ -1595,7 +1595,10 @@ fn for_how_long(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     const OPEN: &[&str] = &["i ", "further notice", "tomorrow"];
     let words = words_of(request);
     let words: Vec<String> = bare(&words)[0].words.iter().map(|word| phrase::plain(word)).collect();
-    let Some(at) = (1..words.len()).rev().find(|at| ["for", "until", "till", "til", "all", "during"].contains(&words[*at].as_str())) else {
+    let Some(at) = (1..words.len())
+        .rev()
+        .find(|at| ["for", "until", "till", "til", "all", "during"].contains(&words[*at].as_str()))
+    else {
         return Read::No;
     };
     let (before, word, rest) = (words[..at].join(" "), words[at].as_str(), words[at + 1..].join(" "));
