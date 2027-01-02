@@ -249,7 +249,8 @@ Item {
 
   // Whether these words answer "Keep this?".
   function keeps(text) {
-    return root.backId !== "" && /^(yes|yes please|yep|yeah|ok|okay|sure|keep|keep it|keep this|keep that|yes,? keep it)[.!]*$/i.test(text)
+    if (root.backId === "") return false
+    return /^(yes|yes please|yep|yeah|ok|okay|sure|looks good|(yes,? |ok,? |please )?keep( (it|this|that|the|new|screen|display|size|resolution|rate|refresh|way|like|please))*)[.!]*$/i.test(text)
   }
 
   function forgetPreview() {

@@ -712,7 +712,7 @@ fn new_line(path: PathBuf, lua: &str, tag: &str) -> LineEdit {
 enum Ready<'a> {
     /// The desktop is that way now.
     Already,
-    Cmd(Undo),
+    Cmd(Way),
     /// One flip away from the way it should be.
     Flip,
     Edit(Edit),
@@ -730,7 +730,7 @@ impl Ready<'_> {
     fn goes_back(&self) -> bool {
         match self {
             Ready::Already | Ready::Flip | Ready::Edit(Edit::Lines(_) | Edit::Json { .. }) => true,
-            Ready::Cmd(undo) => *undo != Undo::None,
+            Ready::Cmd(way) => way.goes_back(),
             Ready::Edit(Edit::Run { undo, .. }) => !undo.is_empty(),
             Ready::Deed(_, back) => Way::from(back.clone()).goes_back(),
             Ready::Own { .. } => false,
@@ -742,6 +742,16 @@ impl Ready<'_> {
 fn switch_of(action: &Action) -> Option<(Switch, bool)> {
     match action {
         Action::Cmd { argv } => switch::of(argv),
+        _ => None,
+    }
+}
+
+/// The way back of a command whose opposite is no command of the rules. An older
+/// Makase does not know it, and does what it did before.
+fn better_back(argv: &[String], runs: &[String], sys: &dyn System) -> Option<Back> {
+    match argv.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["shell", "shell", "toggle", _] => outside::panel_back(runs),
+        ["audio", "output", "switch"] => screen::sound_back(sys),
         _ => None,
     }
 }
@@ -761,7 +771,8 @@ fn get_ready<'a>(step: &'a Step, tag: &str, sys: &dyn System, paths: &Paths) -> 
             if let Some(why) = argv.starts_with(&words(&["hyprland", "monitor", "scaling"])).then(|| screen::may_go_back(sys)).flatten() {
                 return Err(why);
             }
-            Ready::Cmd(revert_for(rule, argv, step.renamed, sys, paths))
+            let way = Way::from(revert_for(rule, argv, step.renamed, sys, paths));
+            Ready::Cmd(better_back(argv, &step.runs, sys).map_or(way.clone(), |back| Way { back, ..way }))
         }
         Action::Bind { .. } | Action::Unbind { .. } => line(paths.bindings()),
         Action::Start { .. } => line(paths.hypr_dir.join("autostart.lua")),
@@ -797,14 +808,19 @@ fn run_step(step: &Step, ready: Ready, tell: Note, config: &mut Config, to_end: 
                 ..Default::default()
             })
         }
-        Ready::Cmd(undo) => {
+        Ready::Cmd(mut way) => {
+            let since = journal::now();
             let is_so = is_made(&step.runs, sys, paths);
             let opened = match to_end || is_so.is_some() {
                 true => make(sys, &step.runs, is_so).map(|()| None)?,
                 false => start(sys, &step.runs, false)?.opened,
             };
+            // Which reminder it is shows once it is there.
+            if let Some(back) = timers::set_since(&step.runs, since, sys) {
+                way.back = back;
+            }
             Ok(Landed {
-                ways: vec![undo.into()],
+                ways: vec![way],
                 opened,
                 ..Default::default()
             })
@@ -1110,7 +1126,7 @@ fn all_at_once<'a>(plan: &'a Plan, ready: Vec<Ready<'a>>, noted: &RefCell<Vec<En
         // It looks at how things are before the command starts.
         let (way, is_so) = match ready {
             Ready::Flip => (flip_back(step), is_flipped(step, sys)),
-            Ready::Cmd(undo) => (undo.into(), is_made(&step.runs, sys, paths)),
+            Ready::Cmd(way) => (way, is_made(&step.runs, sys, paths)),
             other => {
                 others.push((n, other));
                 continue;
@@ -1508,7 +1524,8 @@ pub fn undo(sys: &dyn System, paths: &Paths) -> Result<String, String> {
         }
         is_changed |= leave_what_was_set_since(&entry, &mut ways, sys, paths);
         for way in &mut ways {
-            if let Some(says) = screen::changed_since(&way.back, sys).or_else(|| outside::changed_since(&way.back, sys)) {
+            let changed = screen::changed_since(&way.back, sys).or_else(|| outside::changed_since(&way.back, sys));
+            if let Some(says) = changed.or_else(|| timers::is_gone(&way.back, sys, paths)) {
                 *way = Back::Nothing { says }.into();
                 is_changed = true;
             }
@@ -2065,6 +2082,66 @@ mod tests {
             undo(&sys, &paths).unwrap();
             assert_eq!(last_call(&sys), format!("omarchy audio output volume {back}"), "{level} {step}");
         }
+    }
+
+    #[test]
+    fn a_reminder_that_was_just_set_goes_out_again() {
+        let set = |ids: &[u64]| {
+            let rows: Vec<_> = ids
+                .iter()
+                .map(|id| serde_json::json!({ "unit": format!("omarchy-reminder-20m-{id}.timer"), "next": (id + 1200) * 1_000_000 }))
+                .collect();
+            serde_json::to_string(&rows).unwrap()
+        };
+        let list = |like: &str| format!("systemctl --user list-timers --all --output=json {like}.timer");
+        // One of the same length was there before.
+        let (old, new) = (journal::now() - 60, journal::now() + 1);
+        let unit = format!("omarchy-reminder-20m-{new}");
+        for is_there in [true, false] {
+            let (sys, paths) = (FakeSystem::default(), temp_paths());
+            sys.reply(&list("omarchy-reminder-20m-*"), &set(&[old, new]));
+            assert!(apply(&plan_45("r1", &[cmd("reminder 20 tea")], &sys, &paths), &sys, &paths).unwrap().undoable);
+            sys.reply(&list(&unit), "[]");
+            let stop = format!("systemctl --user stop {unit}.timer");
+            if is_there {
+                // Once for the look before it, once in front of the stop.
+                sys.once(&list(&unit), &set(&[new])).once(&list(&unit), &set(&[new]));
+                assert_eq!(undo(&sys, &paths).unwrap(), "Remind me in 20 minutes: tea");
+            } else {
+                let why = "That reminder is not set any more. Type undo once more for the change before it";
+                assert_eq!(undo(&sys, &paths).unwrap_err(), why);
+            }
+            assert_eq!(sys.ran(&stop), is_there);
+        }
+        // Without a timer to see there is none to take out.
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        sys.reply(&list("omarchy-reminder-20m-*"), &set(&[old]));
+        assert!(!apply(&plan_45("r2", &[cmd("reminder 20 tea")], &sys, &paths), &sys, &paths).unwrap().undoable);
+    }
+
+    #[test]
+    fn undo_closes_a_panel_and_never_opens_it() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        assert!(
+            apply(&plan_45("p1", &[cmd("shell shell toggle omarchy.network")], &sys, &paths), &sys, &paths)
+                .unwrap()
+                .undoable
+        );
+        undo(&sys, &paths).unwrap();
+        assert_eq!(last_call(&sys), "omarchy shell shell hide omarchy.network");
+        assert_eq!(times(&sys, "omarchy shell shell toggle omarchy.network"), 1);
+    }
+
+    #[test]
+    fn the_next_sound_output_goes_back_to_the_one_before() {
+        let (sys, paths) = (FakeSystem::default(), temp_paths());
+        sys.reply("pactl get-default-sink", "alsa_output.one\n");
+        assert!(apply(&plan_45("o1", &[cmd("audio output switch")], &sys, &paths), &sys, &paths).unwrap().undoable);
+        undo(&sys, &paths).unwrap();
+        assert!(!sys.calls.borrow().iter().any(|call| call.contains("set-default")), "it is there again already");
+        // Nobody says where the sound comes from.
+        sys.reply("pactl get-default-sink", "");
+        assert!(!apply(&plan_45("o2", &[cmd("audio output switch")], &sys, &paths), &sys, &paths).unwrap().undoable);
     }
 
     #[test]

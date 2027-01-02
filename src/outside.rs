@@ -144,6 +144,21 @@ pub fn switch_back(to: bool, runs: &[String], switch: Switch) -> Back {
     deed_back(SWITCH, json!({ "was": switch.spelled(!to), "runs": runs }))
 }
 
+/// A panel that the user may have closed by now.
+const PANEL: &str = "panel";
+
+/// The way back for a panel that `runs` opens. Undo closes it. The same command
+/// again would open it once more for somebody who has closed it by hand.
+pub fn panel_back(runs: &[String]) -> Option<Back> {
+    let [shell, same, toggle, panel] = runs else { return None };
+    (shell == "shell" && same == "shell" && toggle == "toggle" && is_panel(panel)).then(|| deed_back(PANEL, json!({ "panel": panel })))
+}
+
+fn is_panel(name: &str) -> bool {
+    name.strip_prefix("omarchy.")
+        .is_some_and(|name| !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_lowercase()))
+}
+
 /// For how many milliseconds Omarchy does not mute or unmute a second time.
 const MUTES_ONCE_IN: u64 = 250;
 
@@ -206,7 +221,7 @@ pub fn is_turned<'a>(switch: Switch, on: bool, sys: &'a dyn System) -> Box<dyn F
 
 /// What `back` can take back.
 pub fn knows(what: &str) -> bool {
-    matches!(what, "wifi" | "vpn" | "charge" | MIC | SWITCH)
+    matches!(what, "wifi" | "vpn" | "charge" | MIC | PANEL | SWITCH)
 }
 
 pub fn back(what: &str, _on: Option<&WindowId>, was: &Value, sys: &dyn System, _paths: &Paths) -> Result<(), String> {
@@ -228,6 +243,12 @@ pub fn back(what: &str, _on: Option<&WindowId>, was: &Value, sys: &dyn System, _
             Some(level) => set_mic(level, sys),
             None => Err("How loud the microphone was is not known.".into()),
         },
+        PANEL => {
+            let panel = was["panel"].as_str().filter(|panel| is_panel(panel)).ok_or("Which panel that was is not known.")?;
+            let out = sys.run("omarchy", &words(&["shell", "shell", "hide", panel]));
+            let out = out.map_err(|why| format!("could not start omarchy: {why}"))?;
+            out.ok.then_some(()).ok_or_else(|| format!("omarchy did not close that: {}", clean(&out.stderr)))
+        }
         SWITCH => {
             let line = |name: &str| serde_json::from_value::<Vec<String>>(was[name].clone()).map_err(|_| "How that was set before is not known.");
             let (switch, on) = switch::of(&line("was")?).ok_or("How that was set before is not known.")?;

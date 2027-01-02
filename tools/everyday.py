@@ -233,7 +233,7 @@ case "$*" in
   "toggle nightlight --status") way '{"enabled":false}' '{"enabled":true}' ;;
   "toggle idle status") way '{"enabled":false}' '{"enabled":true}' ;;
   "toggle enabled "*-off | "hyprland toggle enabled window-no-gaps" | "hyprland toggle enabled no-animations") is_b ;;
-  "hyprland toggle enabled single-window-aspect-ratio") is_b ;;
+  "hyprland toggle enabled single-window-aspect-ratio" | "hyprland toggle enabled internal-monitor-mirror") is_b ;;
   "bluetooth power is-on") is_b ;;
   "network status") printf 'wifi\tHome\t70\n' ;;
   "network band") echo auto ;;

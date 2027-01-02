@@ -20,6 +20,7 @@ Makase can now change the resolution, turn do not disturb on for a while, shut d
 - **Longer lists.** "Open firefox and set the gaps to 12" works, and so do other lists that mix what Makase reads by itself with what the model reads. A part that nothing reads is named, and the plan takes two Enters.
 - **Going on from a change.** After "make the cursor bigger" type "a bit less", after "wake me at 7" type "make it 8", and after "switch to my headphones" type "the other one". It works in a box you open again within five minutes, too.
 - **Undo keeps what you did by hand.** If you have set the theme, the font, the bar, the volume, the window gaps, the sound output or the cursor another way since, undo leaves it and says so.
+- **Undo takes a reminder back.** Type undo after "remind me in 20 minutes" and that reminder is gone. The others stay. After two changes of one reminder, typing undo twice brings back the first time. After "next sound output" the sound goes back too, and undo no longer opens a panel you have closed.
 - **The box comes back.** Omarchy starts its shell again for a new font, and the box used to be gone without a word. Now it comes back after a few seconds and says how it ended.
 - **When something is wrong.** "That's not what I wanted" tells you what the last change was and how to take it back. "My computer is slow" and "there is no sound" show where to look.
 
