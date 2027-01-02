@@ -1000,7 +1000,7 @@ fn finish_what_started() {
         fn fork() -> i32;
         fn setsid() -> i32;
         fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;
-        fn signal(signum: i32, handler: extern "C" fn(i32)) -> usize;
+        fn signal(signum: i32, handler: Option<extern "C" fn(i32)>) -> usize;
     }
     const SIGHUP: i32 = 1;
     const SIGTERM: i32 = 15;
@@ -1021,8 +1021,8 @@ fn finish_what_started() {
         if child == 0 {
             setsid();
         }
-        signal(SIGHUP, carry_on);
-        signal(SIGTERM, carry_on);
+        signal(SIGHUP, Some(carry_on));
+        signal(SIGTERM, Some(carry_on));
     }
 }
 
