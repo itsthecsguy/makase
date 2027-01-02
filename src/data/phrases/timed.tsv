@@ -7,7 +7,7 @@ pings	list	[notifications|notification|alerts|pop-ups|pings|notifs|notification 
 still	list	[mute|silence|pause|snooze|stop|hide|block|hold|hold back|disable|turn off|switch off|shut off|no|no more]
 away	list	[off|quiet|muted|silent|silenced|away]
 hush	list	[<dnd>|<on> <my> <dnd>|turn <my> <dnd> on|switch <my> <dnd> on|set <my> <dnd>|put <dnd> on|start <dnd>|don't disturb|don't disturb me|do not disturb me|<still> <my> <pings>|<still> all <my> <pings>|turn <my> <pings> off|turn all <my> <pings> off|switch <my> <pings> off|<pings> off|don't show me <pings>|don't show <my> <pings>|don't show any <pings>|keep <my> <pings> <away>|stop showing <my> <pings>|stop showing me <pings>|i don't want <pings>|i don't want any <pings>|keep <my> <pings> away|hold my <pings>]
-still-me	list	[silence everything|leave me alone|leave me in peace|be quiet|be silent|stay quiet|keep quiet|go quiet|quiet|silence|don't bother me|do not bother me|don't interrupt me|don't distract me|no interruptions|no distractions|give me peace|give me some peace|let me focus|let me concentrate|i need to focus|i want to focus|i have to focus|i need to concentrate|i want to concentrate|i have to concentrate|i need quiet|i need peace|focus|keep it quiet|keep things quiet|keep everything quiet|make it quiet|nobody should disturb me|don't let anybody disturb me|don't let anyone disturb me]
+still-me	list	[silence everything|leave me alone|leave me in peace|be quiet|be silent|stay quiet|keep quiet|go quiet|quiet|silence|don't bother me|do not bother me|don't interrupt me|don't distract me|no interruptions|no distractions|give me peace|give me some peace|let me focus|let me concentrate|i need to focus|i want to focus|i have to focus|i need to concentrate|i want to concentrate|i have to concentrate|i need quiet|i need peace|focus|keep it quiet|keep things quiet|keep everything quiet|make it quiet|nobody should disturb me|don't let anybody disturb me|don't let anyone disturb me|nobody bothers me|nobody disturbs me|mute everything that pops up|hide everything that pops up|silence everything that pops up]
 no-pops	list	[don't let anything pop up|don't let anything jump up|don't let anything show up|don't let anything disturb me|don't let anything interrupt me|don't let anything bother me|nothing should pop up|nothing should disturb me|nothing should interrupt me|nothing may pop up|no messages|no popups|no popups please|no messages please|i don't want messages|i don't want to be disturbed|i don't want to see messages|hide the messages|stop the messages]
 until	list	[until|till|til]
 busy	list	(i'm|i am|we're|we are|i'll be) (in) [a meeting|meeting|call|interview|an exam|exam|nap|napping|sleeping|eating|a movie|a film|meetings|a call|calls|on a call|on calls|class|a lecture|an interview|a workshop|busy|presenting|recording|streaming|teaching|working|studying|writing|reading]
@@ -134,7 +134,7 @@ quiet.for_until	ask	[no|no more|zero] (new) [<alerts>|interruptions|distractions
 quiet.for_until	ask	i [don't|do not] want (any|any more|to see|to see any|to get|to get any|these) <alerts> (<at-work>) <until> [tomorrow|tomorrow morning|the morning|tonight|the evening]
 
 # Shut down later
-halt	list	[shut-down|power-off|power-down|shut down <my> <computer>|power off <my> <computer>|power down <my> <computer>|turn off <my> <computer>|switch off <my> <computer>|shut <my> <computer> down|shut <my> <computer> off|turn <my> <computer> off|switch <my> <computer> off|power <my> <computer> off|power <my> <computer> down|shut everything down|shut down the system]
+halt	list	[shut-down|power-off|power-down|shut down <my> <computer>|power off <my> <computer>|power down <my> <computer>|turn off <my> <computer>|switch off <my> <computer>|shut <my> <computer> down|shut <my> <computer> off|turn <my> <computer> off|switch <my> <computer> off|power <my> <computer> off|power <my> <computer> down|shut everything down|shut down the system|<my> <computer> off]
 halts	list	[shut it down|shut this down|shut this thing down|turn this thing off|switch this thing off|turn this off|turn it off|switch it off|power it off|power it down|turn off|switch off|turn yourself off|turn everything off|turn off everything]
 plan-it	list	[schedule|set|plan|set up|start|make]
 call-off	list	[cancel|stop|abort|call off|undo|forget|clear|delete|remove|drop]
@@ -173,6 +173,7 @@ power.longer	may	[give|add] <the-halt> {length} more
 power.longer	may	wait {length} more before <the-halt>
 power.when	say	when [does|will|is] <my> <computer> (going to) [shut down|turn off|switch off|power off|shut off]
 power.when	say	is <my> <computer> (still) going to [shut down|turn off|switch off|power off|shut off] (soon|tonight|today|by itself)
+power.when	say	[will|do|are] you (going to) [shut down|turn off|switch off|power off] (soon|tonight|today|by yourself)
 power.when	say	when is <my> <halting> (set for|due|planned)
 power.when	say	how long <until> <my> <computer> [shuts down|turns off|switches off|powers off]
 power.later_at	say	[change|move|push|set|postpone|delay|reschedule|put off] <the-halt> (back) [to|until|till|for] {clock}

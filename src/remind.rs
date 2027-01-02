@@ -80,6 +80,8 @@ const HEADS: &[&str] = &[
     "put me a reminder",
     "make me a reminder",
     "schedule a reminder",
+    "call me",
+    "call me back",
     "leave me a reminder",
 ];
 const RINGS: &[&str] = &[
@@ -1817,6 +1819,7 @@ mod tests {
         for (request, text) in [
             ("at half past six feed the cat", "feed the cat"),
             ("5pm call mum", "call mum"),
+            ("call me back in 40 minutes about the cake", "the cake"),
             ("at 9 take the pills", "take the pills"),
             ("6pm football", "football"),
             ("15 minutes from now: move the car", "move the car"),

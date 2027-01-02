@@ -2103,6 +2103,7 @@ quiet.on	say	[turn|switch] (the) focus on
 quiet.on	say	focus on
 quiet.off	may	[i|you] can be [disturbed|bothered|interrupted|reached|pinged] (again|now)
 quiet.off	may	<alerts> can [bother|disturb|reach] me (again|now)
+quiet.off	may	enough [quiet|silence] (now|show me my notifications|show notifications again|notifications on|notifications back on)
 quiet.off	may	<alerts> are [fine|ok|okay|allowed|welcome] (again|now)
 quiet.off	may	(the) [quiet|silence|silent] (time|mode|hours) [is|are] [over|done|finished]
 quiet.off	may	(the) [focus|meeting|concentration] (time|session) is [over|done|finished] [<alerts> on|<alerts> back on|show <alerts> again]

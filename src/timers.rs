@@ -441,7 +441,14 @@ pub fn plan(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Planned, Str
             Ok(Planned {
                 detail: shown_timer("omarchy-reminder", &format!("<{}>", says[0]), &["omarchy-notification-send", &format!("\"{}\"", says[1])]),
                 says,
-                about: Some("It stays set over a restart. If the computer is off at that time, it comes at the next login.".into()),
+                about: Some(format!(
+                    "It stays set over a restart. If the computer is off at that time, it comes at the next login.{}",
+                    if depends(text) {
+                        " It comes in any case, because Makase cannot check the condition."
+                    } else {
+                        ""
+                    }
+                )),
                 at_most: Some(Enter::Read),
                 ..Planned::default()
             })
@@ -1658,6 +1665,11 @@ fn change_reminder(deed: &Deed, sys: &dyn System, paths: &Paths) -> Result<Done,
     })
 }
 
+/// Whether a text to be reminded of has a condition in it.
+fn depends(text: &str) -> bool {
+    text.split(' ').any(|word| ["if", "unless"].contains(&word))
+}
+
 /// "It comes at 15:10.", for the command that sets a reminder. The wait alone does not
 /// say which 3 o'clock was understood.
 pub fn comes_at(argv: &[String]) -> Option<String> {
@@ -1665,7 +1677,7 @@ pub fn comes_at(argv: &[String]) -> Option<String> {
     let minutes: u64 = minutes.parse().ok().filter(|_| reminder == "reminder")?;
     let time = day_and_time(journal::now() + minutes * 60);
     // Nothing here can look whether that is so.
-    let depends = text.iter().flat_map(|text| text.split(' ')).any(|word| ["if", "unless"].contains(&word));
+    let depends = text.iter().any(|text| depends(text));
     // "Email Jonas when it goes off" is only a text here.
     let sends = |text: &String| ["email", "mail", "message", "send", "post", "text", "reply"].contains(&text.split(' ').next().unwrap_or_default().to_lowercase().as_str());
     Some(match depends {
