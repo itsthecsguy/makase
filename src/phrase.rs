@@ -24,7 +24,7 @@ use crate::fast;
 use crate::request;
 use crate::sift::{self, Asked, Bits, Sieve};
 use crate::slot::{self, Took};
-use crate::{days, facts, screen, timers};
+use crate::{clock, days, facts, screen, timers};
 use std::borrow::Cow;
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
@@ -150,6 +150,9 @@ pub fn plain(word: &str) -> String {
     let word = word.to_lowercase();
     if let Some(digits) = slot::number_word(&word) {
         return digits.to_string();
+    }
+    if clock::is_tomorrow(&word) {
+        return "tomorrow".into();
     }
     // A dash on its own, or a number below zero, says something else without it.
     if word.is_ascii() && !word.contains(['-', '\'']) {
@@ -619,7 +622,7 @@ impl Reader<'_, '_> {
         }
         // "Add 5 minutes" names none, and "the one I just set" is the last.
         if self.card.slots[self.slot(name)?].1 == Slot::Reminder {
-            return [timers::ONLY, "last", "next"]
+            return [timers::ONLY, timers::ALARM, timers::REMINDER, "last", "next"]
                 .into_iter()
                 .find(|one| *one == value)
                 .ok_or(format!("{{{name}}} does not take {value}"));
@@ -1006,7 +1009,7 @@ impl Loose<'_> {
             Part::Filled((slot, value)) => {
                 let value = Value {
                     id: value.to_string(),
-                    says: value.to_string(),
+                    says: timers::called(value).to_string(),
                 };
                 self.values[*slot] = Some(Rc::new(Filled::Yes(vec![value])));
                 self.rest(parts, then)
@@ -1078,7 +1081,7 @@ impl Held<'_> {
             Part::Filled((slot, value)) => {
                 let value = Value {
                     id: value.to_string(),
-                    says: value.to_string(),
+                    says: timers::called(value).to_string(),
                 };
                 self.values[*slot] = Some(Rc::new(Filled::Yes(vec![value])));
                 self.rest(parts, then, at)

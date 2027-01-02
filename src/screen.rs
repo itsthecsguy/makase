@@ -982,7 +982,9 @@ pub fn way_back(deed: &Deed, sys: &dyn System, _paths: &Paths) -> Result<Back, S
             let kind = Kind::of(deed.card.id);
             match default_of(kind, sys)? {
                 // Without a microphone the sound server names what an output plays.
-                name if is_sink(&name) && name != NOTHING && !name.ends_with(".monitor") => deed_back(if kind == Kind::In { INPUT } else { OUTPUT }, json!({ "name": name, "to": deed.with.first() })),
+                name if is_sink(&name) && name != NOTHING && !name.ends_with(".monitor") => {
+                    deed_back(if kind == Kind::In { INPUT } else { OUTPUT }, json!({ "name": name, "to": deed.with.first() }))
+                }
                 _ => Back::None,
             }
         }

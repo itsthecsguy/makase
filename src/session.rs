@@ -886,7 +886,7 @@ struct Desk<'a> {
     /// `None` gives those answers at once, with the desktop of `known`.
     slow: Option<Slow>,
     /// What ended without Makase, once the thread that looks has found it.
-    lost: Option<JoinHandle<Option<timers::Lost>>>,
+    lost: Option<JoinHandle<Vec<timers::Lost>>>,
     /// What the last few plans would change, by their ids.
     planned: Vec<(String, Vec<Action>)>,
     /// The plan among them that another box applied, a moment before this one opened.
@@ -1389,9 +1389,9 @@ impl Answers for Desk<'_> {
 
     fn also(&mut self) -> Option<String> {
         let found = self.lost.take_if(|thread| thread.is_finished())?;
-        let timers::Lost { says, set } = found.join().ok().flatten()?;
         // Not before it is on its way to the user. A box may close without an answer.
-        timers::forget_lost(set, &self.known.paths).then_some(says)
+        let lost = found.join().ok()?.into_iter().filter(|lost| timers::forget_lost(&lost.what, &self.known.paths));
+        Some(lost.map(|lost| lost.says).collect::<Vec<_>>().join("\n")).filter(|says| !says.is_empty())
     }
 }
 
@@ -2653,7 +2653,8 @@ mod tests {
         std::fs::write(kit.paths.state_dir.join("quiet.json"), r#"{"set":7}"#).unwrap();
         let found = |set: u64| {
             let says = || "Do not disturb is still on.".into();
-            let thread = std::thread::spawn(move || Some(timers::Lost { says: says(), set }));
+            let what = timers::Gone::Quiet(set);
+            let thread = std::thread::spawn(move || vec![timers::Lost { says: says(), what }]);
             while !thread.is_finished() {
                 std::thread::yield_now();
             }
@@ -2666,9 +2667,24 @@ mod tests {
         let events = told(Script::of(&["not json\n", &ask(1, CLEAR), &ask(2, CLEAR)]), &mut desk);
         let also: Vec<Option<&str>> = events.iter().map(|event| event.get("also").and_then(Value::as_str)).collect();
         assert_eq!(also, [None, Some("Do not disturb is still on."), None]);
+        // Each ends with words to type, so the next one starts on a line of its own.
+        let notes = json!([{ "unit": "a", "at": 9, "since": 1 }, { "unit": "b", "at": 9, "since": 1 }]);
+        std::fs::write(kit.paths.state_dir.join("timers.json"), notes.to_string()).unwrap();
+        let notes: Vec<timers::Kept> = serde_json::from_value(notes).unwrap();
+        let both = |says: &str, note: &timers::Kept| timers::Lost {
+            says: says.into(),
+            what: timers::Gone::Timer(note.clone()),
+        };
+        let both = vec![both("Type: one", &notes[0]), both("Type: two", &notes[1])];
+        let thread = std::thread::spawn(move || both);
+        while !thread.is_finished() {
+            std::thread::yield_now();
+        }
+        desk.lost = Some(thread);
+        assert_eq!(desk.also().as_deref(), Some("Type: one\nType: two"));
         // A session does not wait for it.
         let (let_go, held) = mpsc::channel::<()>();
-        desk.lost = Some(std::thread::spawn(move || held.recv().ok().map(|()| timers::Lost { says: String::new(), set: 0 })));
+        desk.lost = Some(std::thread::spawn(move || held.recv().map_or(Vec::new(), |()| Vec::new())));
         assert_eq!(desk.also(), None);
         drop(let_go);
     }

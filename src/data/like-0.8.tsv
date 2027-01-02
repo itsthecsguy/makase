@@ -224,6 +224,14 @@ timer.stop	the call is off, drop its reminder
 timer.stop	one of my timers can go
 timer.stop	take the dentist reminder away
 timer.stop	that alarm is not needed now
+timer.stop_all	none of my timers are needed now
+timer.stop_all	all the timers can go
+timer.stop_all	wipe every countdown i started
+timer.stop_all	i want no timer running anymore
+timer.stop_all	end whatever is counting down
+timer.stop_all	stop everything that is counting down
+timer.stop_all	get rid of each timer i have
+timer.stop_all	call off all that is planned for later
 timer.more	another 5 minutes on the clock
 timer.more	the cake needs 10 more minutes
 timer.more	a little more time on the timer

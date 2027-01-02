@@ -173,6 +173,8 @@ fn main() {
             return;
         }
         // What a change leaves running until the box is gone.
+        // What a timer asks before it shuts the computer down.
+        Some("ends") if args.len() == 2 => timers::ends(&args[1]),
         Some("focus-new") => apps::focus_new(&args[1..], &sys),
         Some("focus-screen") => window::focus_screen(&args[1..], &sys),
         // How the last change ended, for a box that the change took away.
@@ -294,8 +296,14 @@ fn read_cards(request: &str, here: &Here) -> Read {
     if !fast::enabled() || slash::is(request) {
         return Read::No;
     }
-    if let Some(why) = cover::elsewhere(request).or_else(|| cover::partly_elsewhere(request)).or_else(|| cover::comes_after(request).map(String::from)) {
+    if let Some(why) = cover::elsewhere(request)
+        .or_else(|| cover::partly_elsewhere(request))
+        .or_else(|| cover::comes_after(request).map(String::from))
+    {
         return Read::Out(why);
+    }
+    if timers::stays(request) {
+        return Read::Out(guard::SAID_NOT_TO.into());
     }
     // The numbers of a little story would be taken for the minutes of a timer.
     if let Some(way) = asks::counted(request) {
@@ -366,7 +374,7 @@ fn read_cards(request: &str, here: &Here) -> Read {
             ..reading
         }),
         Read::No => asked_otherwise(request, here),
-        read => read,
+        read => timers::told_which(read, here),
     }
 }
 

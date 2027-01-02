@@ -1787,6 +1787,17 @@ class BoxTest(unittest.TestCase):
                 self.box.enter()
                 self.assertEqual([(pick["of"], pick["row"]) for pick in self.picks()], [(self.box.asked[-1]["seq"], 1)])
 
+    def test_a_question_shows_all_there_is_to_choose_from(self):
+        self.box.previews("cancel the timer")
+        self.reply({**self.WHICH, "rows": [{"place": "do", "title": f"Cancel timer {n}", "card": "timer.stop"} for n in range(6)]})
+        self.box.enter()
+        self.assertEqual(len(self.titles()), 6)
+        self.box.set("rowsAt", 500)
+        for _ in range(6):
+            self.box.key(Qt.Key.Key_Down)
+        self.box.enter()
+        self.assertEqual([pick["row"] for pick in self.picks()], [5])
+
     def test_rows_keep_what_is_below_them_in_its_place(self):
         part = next(item for item in self.box.root.findChildren(QQuickItem) if item.metaObject().indexOfProperty("rowHeight") >= 0)
         self.matched(self.PLAY)
