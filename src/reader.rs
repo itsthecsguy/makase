@@ -707,6 +707,10 @@ const SHORT: &[(&str, &str)] = &[
     ("alrm", "alarm"),
     ("alram", "alarm"),
     ("aint", "isnt"),
+    ("adn", "and"),
+    ("nad", "and"),
+    ("plsae", "please"),
+    ("mial", "mail"),
     ("nitelight", "night light"),
 ];
 
@@ -847,6 +851,10 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
     let plain: Vec<String> = request.split_whitespace().map(|word| phrase::plain(close_edge(open_edge(word)))).collect();
     let words: Vec<&str> = plain.iter().map(String::as_str).collect();
     match reading.card.map_or("", |card| card.id) {
+        "ws.go" => match one_workspace_on(&words).map(|way| one(phrases, &format!("{way} workspace"), here)) {
+            Some(Read::One(next)) => Read::One(next),
+            _ => Read::One(reading),
+        },
         "media.play" if says_which_music(&words) => Read::Out(WHICH_MUSIC.into()),
         "open.search" if !words.iter().any(|word| ["web", "internet", "online", "google"].contains(word)) => {
             let text = reading.values.first().map_or("", |value| value.id.as_str());
@@ -888,6 +896,20 @@ fn with_an_order_behind(phrases: &[Phrase], request: &str, here: &Here) -> Optio
         said: Vec::new(),
     };
     joined(vec![part(search), part(order)]).map(guessed)
+}
+
+/// "Back one workspace" counts from here, and is no workspace 1.
+fn one_workspace_on(words: &[&str]) -> Option<&'static str> {
+    let is_one = |two: &[&str]| ["one", "1", "a"].contains(&two[0]) && ["workspace", "desktop"].contains(&two[1]);
+    if !words.windows(2).any(is_one) {
+        return None;
+    }
+    let has = |list: &[&str]| words.iter().any(|word| list.contains(word));
+    match () {
+        () if has(&["back", "backwards", "left"]) => Some("previous"),
+        () if has(&["forward", "forwards", "further", "ahead", "on", "right"]) => Some("next"),
+        () => None,
+    }
 }
 
 /// What somebody says who wants a window to be large.
@@ -1498,6 +1520,13 @@ fn in_fewer_words(request: &str) -> Option<String> {
         }
         if let Some(at) = STARTS.iter().filter_map(|start| line.find(&format!(" {start} "))).filter(|at| *at > 0).min() {
             line.truncate(at + 1);
+        }
+        // "A lot louder" is louder.
+        for much in ["a lot", "much", "way", "a whole lot", "loads"] {
+            let is_more = |rest: &str| rest.split(' ').next().is_some_and(|word| word.ends_with("er") && word.len() > 5);
+            if let Some((before, rest)) = line.split_once(&format!(" {much} ")).filter(|(_, rest)| is_more(rest)) {
+                line = format!("{before} {rest}");
+            }
         }
         let end = ENDS.iter().filter(|end| line.ends_with(&format!(" {end} "))).map(|end| end.len()).max();
         if let Some(end) = end.filter(|end| line.trim().len() > end + 1) {
@@ -2146,6 +2175,7 @@ fn in_usual_words(words: &[&str]) -> Option<String> {
         ("keep the messages away", "turn on do not disturb"),
         ("keep messages away", "turn on do not disturb"),
         ("keep the notifications away", "turn on do not disturb"),
+        ("rounder corners", "round corners"),
         ("way down", "down"),
         ("way up", "up"),
         ("too small to read", "too small"),
@@ -3249,10 +3279,27 @@ fn reworded(phrases: &[Phrase], request: &str, here: &Here, why_not: &mut Option
         return Some(found);
     }
     // "Bigger text".
-    const MORE_OF: &[&str] = &["bigger", "smaller", "larger", "louder", "quieter", "brighter", "darker"];
+    const MORE_OF: &[&str] = &[
+        "bigger", "smaller", "larger", "louder", "quieter", "brighter", "darker", "softer", "slower", "faster", "thinner", "thicker", "warmer",
+    ];
     if let [more, thing @ ..] = words {
         if MORE_OF.contains(more) && (1..4).contains(&thing.len()) {
             if let Some(found) = order(&format!("make the {} {more}", thing.join(" ")), Kind::Say) {
+                return Some(found);
+            }
+        }
+    }
+    // And "screen brighter".
+    if let [thing @ .., more] = words {
+        let is_thing = (1..3).contains(&thing.len())
+            && !thing.iter().any(|word| {
+                [ORDERS, MORE, &["a", "bit", "much", "its", "is", "even", "way", "little", "no", "not"]]
+                    .iter()
+                    .any(|list| list.contains(word))
+            });
+        if MORE_OF.contains(more) && is_thing {
+            let thing = thing.strip_prefix(&["the"]).unwrap_or(thing).join(" ");
+            if let Some(found) = order(&format!("make the {thing} {more}"), Kind::Say) {
                 return Some(found);
             }
         }
@@ -4464,6 +4511,14 @@ fn joined_by_and(request: &str) -> String {
         &["in", "addition", "to"],
         &["followed", "by"],
         &["and", "after", "that"],
+        &["and", "while", "youre", "at", "it"],
+        &["and", "while", "you're", "at", "it"],
+        &["while", "youre", "at", "it"],
+        &["while", "you're", "at", "it"],
+        &["and", "can", "you"],
+        &["and", "could", "you"],
+        &["and", "please"],
+        &["oh", "and"],
         &["after", "that"],
         &["and", "then"],
         &["and", "also"],
@@ -8100,6 +8155,10 @@ open.search	may	look for {text}
             ("take a picture of just this bit of the screen", "Take a screenshot of an area Guess"),
             ("show me all the apps that are on here", "Open the list of apps Guess"),
             ("don't turn off the wifi, just the bluetooth", "Turn Bluetooth off Guess"),
+            ("back one workspace", "Go to the previous workspace Likely"),
+            ("screen brighter, sound louder", "Make the screen brighter + Turn the volume up Likely"),
+            ("make the sound a lot quieter", "Turn the volume down Guess"),
+            ("opne firefox adn mute the sound", "Mute the sound + Open Firefox Likely"),
             (
                 "find a recipe for pancakes and open spotify",
                 "Search the web for a recipe for pancakes + Open Spotify Guess",
