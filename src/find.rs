@@ -691,7 +691,7 @@ pub mod tests {
             ("what did i miss in class", ""),
             ("is the printer connected", ""),
             ("should i plug the tv in", ""),
-            ("how hot is it outside", ""),
+            ("how hot is it outside", "ask.weather"),
             ("what makes my code slow", ""),
             ("what is filling up my computer", ""),
             ("what other colors go with green", ""),

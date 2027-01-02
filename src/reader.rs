@@ -896,6 +896,15 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
             }
             Read::One(reading)
         }
+        // "The YouTube homepage" is the site, and no search.
+        "open.videos"
+            if reading
+                .values
+                .first()
+                .is_some_and(|text| ["homepage", "home page", "site", "website"].contains(&phrase::plain(&text.id).as_str())) =>
+        {
+            one(phrases, "open youtube", here)
+        }
         // "YouTube on the big screen" looks for nothing.
         "open.videos" if reading.values.first().is_some_and(|text| is_a_place(&text.id)) => match one(phrases, "open youtube", here) {
             Read::One(open) => Read::One(guessed(open)),
