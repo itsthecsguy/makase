@@ -271,11 +271,26 @@ fn warmth_at(socket: &Path, age: Duration) -> Option<u32> {
 
 /// Starts the script behind a command of Omarchy when it is sure which one that is.
 fn command_for(program: &str, args: &[String]) -> Command {
+    let beside = env("HOME").filter(|_| program == "omarchy").and_then(|home| beside_the_bar(args, Path::new(&home)));
     let script = if program == "omarchy" { script_here(args) } else { None };
     let (program, args) = script.as_ref().map_or((OsStr::new(program), args), |(script, n)| (script.as_os_str(), &args[*n..]));
     let mut command = Command::new(program);
     command.args(args);
+    if let Some(folder) = beside {
+        command.env("TMPDIR", folder);
+    }
     command
+}
+
+/// Where the commands of the bar and the dock should write their new
+/// `shell.json` before they move it into place. Omarchy 4.5 writes it in `/tmp`.
+/// That is another disk, so the move is a copy, and a shell that reads the file
+/// in the middle of it finds it empty. It then takes its defaults, closes the box
+/// with every plugin, and at times saves them over what the user had. In the same
+/// folder the move is done in one step. Omarchy 4.6 does it that way itself.
+fn beside_the_bar(args: &[String], home: &Path) -> Option<PathBuf> {
+    args.first().filter(|first| ["bar", "dock"].contains(&first.as_str()))?;
+    Some(home.join(".config/omarchy")).filter(|folder| folder.join("shell.json").is_file())
 }
 
 /// Its socket was asked once and never answered. A change asks up to four
@@ -1674,6 +1689,20 @@ mod tests {
         std::fs::remove_dir_all(&switches).unwrap();
         std::fs::write(&switches, "").unwrap();
         assert!(bluetooth_in(&class));
+    }
+
+    #[test]
+    fn the_bar_is_written_next_to_where_it_goes() {
+        let home = std::env::temp_dir().join(format!("makase-beside-{}", std::process::id()));
+        let folder = home.join(".config/omarchy");
+        let of = |line: &[&str]| beside_the_bar(&words(line), &home);
+        std::fs::create_dir_all(&folder).unwrap();
+        assert_eq!(of(&["bar", "position", "left"]), None, "there is nothing to replace");
+        std::fs::write(folder.join("shell.json"), "{}").unwrap();
+        assert_eq!(of(&["bar", "position", "left"]), Some(folder.clone()));
+        assert_eq!(of(&["dock", "autohide", "on"]), Some(folder));
+        assert_eq!((of(&["theme", "set", "nord"]), of(&[])), (None, None));
+        std::fs::remove_dir_all(&home).unwrap();
     }
 
     #[test]
