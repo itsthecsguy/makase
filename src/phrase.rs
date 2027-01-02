@@ -517,8 +517,8 @@ pub fn every(phrase: &Phrase, said: &Said, mend: impl Into<usize>) -> Vec<Fits> 
 /// request around, so they are not here.
 const IDLE: &[&str] = &[
     "the", "a", "an", "some", "my", "your", "our", "this", "that", "these", "those", "it", "its", "them", "i", "im", "me", "we", "us", "you", "to", "of", "at", "in", "for",
-    "with", "as", "and", "is", "are", "be", "am", "do", "make", "made", "put", "set", "turn", "switch", "get", "give", "have", "let", "take", "want", "need", "would", "like",
-    "can", "could", "please", "just", "now", "here", "there", "then",
+    "with", "and", "is", "are", "be", "am", "do", "make", "made", "put", "set", "turn", "switch", "get", "give", "have", "let", "take", "want", "need", "would", "like", "can",
+    "could", "please", "just", "now", "here", "there", "then",
 ];
 /// Nobody asks for one of these with the word for many, or the other way round.
 const COUNTS: &[&str] = &["window", "app", "workspace", "screen", "theme", "tab", "gap"];
