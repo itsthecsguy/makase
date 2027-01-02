@@ -228,7 +228,9 @@ Item {
   // `of` is the request the session knows them by. The same rows again are no
   // new ones: a question brings them with Enter after they were already there.
   function showRows(rows, of, beside) {
-    const now = rows.slice(0, of > 0 ? 3 : 5)
+    // The rows of a question are all there is to choose from, so none is left out.
+    const most = !beside ? 6 : of > 0 ? 3 : 5
+    const now = rows.slice(0, most)
     if (root.rowsOld || root.rowsOf !== of || JSON.stringify(root.found) !== JSON.stringify(now)) {
       root.chosen = -1
       root.found = now

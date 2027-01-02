@@ -1233,7 +1233,7 @@ impl Answers for Desk<'_> {
         let found = self.lost.take_if(|thread| thread.is_finished())?;
         // Not before it is on its way to the user. A box may close without an answer.
         let lost = found.join().ok()?.into_iter().filter(|lost| timers::forget_lost(&lost.what, &self.known.paths));
-        Some(lost.map(|lost| lost.says).collect::<Vec<_>>().join(" ")).filter(|says| !says.is_empty())
+        Some(lost.map(|lost| lost.says).collect::<Vec<_>>().join("\n")).filter(|says| !says.is_empty())
     }
 }
 
@@ -2380,6 +2380,21 @@ mod tests {
         let events = told(Script::of(&["not json\n", &ask(1, CLEAR), &ask(2, CLEAR)]), &mut desk);
         let also: Vec<Option<&str>> = events.iter().map(|event| event.get("also").and_then(Value::as_str)).collect();
         assert_eq!(also, [None, Some("Do not disturb is still on."), None]);
+        // Each ends with words to type, so the next one starts on a line of its own.
+        let notes = json!([{ "unit": "a", "at": 9, "since": 1 }, { "unit": "b", "at": 9, "since": 1 }]);
+        std::fs::write(kit.paths.state_dir.join("timers.json"), notes.to_string()).unwrap();
+        let notes: Vec<timers::Kept> = serde_json::from_value(notes).unwrap();
+        let both = |says: &str, note: &timers::Kept| timers::Lost {
+            says: says.into(),
+            what: timers::Gone::Timer(note.clone()),
+        };
+        let both = vec![both("Type: one", &notes[0]), both("Type: two", &notes[1])];
+        let thread = std::thread::spawn(move || both);
+        while !thread.is_finished() {
+            std::thread::yield_now();
+        }
+        desk.lost = Some(thread);
+        assert_eq!(desk.also().as_deref(), Some("Type: one\nType: two"));
         // A session does not wait for it.
         let (let_go, held) = mpsc::channel::<()>();
         desk.lost = Some(std::thread::spawn(move || held.recv().map_or(Vec::new(), |()| Vec::new())));
