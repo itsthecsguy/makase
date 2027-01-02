@@ -512,6 +512,7 @@ impl Words<'_> {
                 "except" | "excluding" | "besides" => !next.is_empty(),
                 "apart" | "aside" => next == "from",
                 "other" => next == "than",
+                "but" if self.leaves_another_alone(at) => false,
                 "but" => {
                     let not = next == "not"
                         && !is_one(
@@ -529,6 +530,22 @@ impl Words<'_> {
                 _ => false,
             }
         })
+    }
+
+    /// "Mute the sound but not the mic" and "close Spotify but not Firefox": the
+    /// order names one thing, and what stays as it is is another.
+    fn leaves_another_alone(&self, but: usize) -> bool {
+        const MIC: &str = "mic microphone";
+        const SOUND: &str = "sound speaker audio volume";
+        let (front, behind) = (0..but, but + 1..self.all.len().min(but + 6));
+        let named = |range: std::ops::Range<usize>, list: &str| range.into_iter().any(|at| is_one(self.at(at), list));
+        let an_app = |range: std::ops::Range<usize>| range.into_iter().any(|at| crate::apps::is_known(self.at(at)));
+        let stays = is_one(self.at(but + 1), "not keep leave");
+        stays
+            && !named(front.clone(), "everything everyone everybody all anything every any")
+            && (named(front.clone(), SOUND) && named(behind.clone(), MIC)
+                || named(front.clone(), MIC) && named(behind.clone(), SOUND)
+                || named(front.clone(), "close quit exit kill open start launch minimize minimise hide") && an_app(front) && an_app(behind))
     }
 
     /// Whether a word is the name of an app, or stands for the one in front.
@@ -1333,7 +1350,9 @@ pub fn outweighs(why: &str, card: &str, is_guess: bool) -> bool {
     if why == CLEANS || why == SOME_WINDOWS {
         return true;
     }
-    is_guess && [INSIDE, NOTES, ONE_SOUND, PLAYS, WAITS, REPEATS, SPARES].contains(&why)
+    // "Find out when the shop opens" waits for nothing.
+    let asks_when = why == WAITS && card == "open.search";
+    is_guess && !asks_when && [INSIDE, NOTES, ONE_SOUND, PLAYS, WAITS, REPEATS, SPARES].contains(&why)
 }
 
 /// The same for a plan that nothing speaks against. A few wishes are clear enough
@@ -1970,6 +1989,11 @@ mod tests {
         );
         all_say(WHICH_APP, &["close the window thats frozen", "close the window with the recipe"]);
         all_say(SPARES, &["close everything that isnt firefox"]);
+        // What stays as it is has nothing to do with the order.
+        for request in ["mute the sound but not the mic", "mute my mic but keep the sound on", "close spotify but not firefox"] {
+            assert_ne!(cannot(request, false).as_deref(), Some(SPARES), "{request}");
+        }
+        assert!(!outweighs(WAITS, "open.search", true) && outweighs(WAITS, "sound.mute", true));
         all_say(
             NO_SEARCH,
             &[

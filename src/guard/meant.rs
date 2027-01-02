@@ -433,7 +433,9 @@ fn without_the_reason(request: &str) -> Option<String> {
 pub fn records_anew(request: &str, actions: &[Action]) -> bool {
     let starts = |action: &Action| matches!(action, Action::Cmd { argv } if argv.last().is_some_and(|last| last.ends_with("capture.screenrecord")));
     let all = words(request);
-    let old = pair(&all, "play watch open show see view replay send share delete find", "recording recordings video clip", 3).is_some();
+    let old = pair(&all, "play watch open show see view replay send share delete find", "recording recordings video clip", 3).is_some()
+        // "Open the recording app" names the program.
+        && pair(&all, "recording video", "app program tool thing", 1).is_none();
     actions.iter().any(starts) && old && !has(&all, "record start begin make film capture")
 }
 

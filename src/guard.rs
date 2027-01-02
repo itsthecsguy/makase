@@ -150,7 +150,9 @@ fn close_all(part: &Words) -> Option<usize> {
     const BETWEEN: &str = "open opened running of the my these those them single this at once now please down up out";
     const WINDOWS: &str = "window windows app apps application applications program programs things thing stuff";
     let at = closing(part)?;
-    if has(part, NOT_ALL) || has(&part[at..].to_vec(), SOME) {
+    // "Close all windows, I don't need them anymore" tells why.
+    let tells_why = part.windows(2).any(|two| one_of(&two[0], "need needed use using") && one_of(&two[1], "them any"));
+    if has(part, NOT_ALL) || !tells_why && has(&part[at..].to_vec(), SOME) {
         return None;
     }
     if has(part, "everything") {

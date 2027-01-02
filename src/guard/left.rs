@@ -81,7 +81,9 @@ fn place_of_search(request: &str) -> Option<String> {
     let to = (from + 1..plain.len().min(from + 5)).find(|at| plain[*at] == "for")?;
     let from = (from..to).find(|at| !one_of(&plain[*at], "the on in through my"))?;
     let place = &plain[from..to];
-    let is_found = one_of(&place[place.len() - 1], FOUND) || place.join("") == "stackoverflow";
+    // "Search recipes for lentil soup" says what to find, and no place.
+    const KINDS: &str = "recipe recipes flight flights ticket tickets train trains hotel hotels price prices review reviews tip tips idea ideas job jobs picture pictures image images video videos";
+    let is_found = one_of(&place[place.len() - 1], FOUND) || one_of(&place[place.len() - 1], KINDS) || place.join("") == "stackoverflow";
     (!is_found).then(|| format!("{} itself", shown(&typed[from..to])))
 }
 
@@ -136,7 +138,7 @@ fn beside(request: &str, detail: &str) -> Option<String> {
 /// What the plan of `card`, which runs what `detail` says, leaves out.
 pub fn left_by(request: &str, card: Option<&str>, detail: &str) -> Option<String> {
     let music = || which_music(request).or_else(|| own_music(request)).filter(|_| card == Some("media.play"));
-    let searched = || place_of_search(request).filter(|_| card == Some("open.search") && detail.contains("google.com/search"));
+    let searched = || place_of_search(request).filter(|_| card == Some("open.search") && detail.contains("google.com/search?q="));
     // "At 3 to call mum and at 5 to eat" has both in its plan.
     second_time(request)
         .filter(|_| detail.matches("omarchy reminder ").count() == 1)

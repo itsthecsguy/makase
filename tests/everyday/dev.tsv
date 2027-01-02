@@ -9,6 +9,8 @@
 # is "the other way" on a touchpad depends on how it is now.
 # The three requests for airplane mode got a second answer too, for a Makase
 # without a card for it. Wi-Fi and Bluetooth off is what that mode does.
+# The graphics card got a second answer as well. The page about this computer names
+# it, and the card that says it comes in a later version.
 # half	request	wants	note
 a	mute my mic	card:mic.mute	call
 b	my mic needs to be on, people can't hear me	card:mic.unmute	call
@@ -235,7 +237,7 @@ b	Enable the trackpad	card:touchpad.on	train
 a	Disable the touchscreen	do:{"type":"cmd","argv":["toggle","touchscreen","off"]}	train
 a	what's my ip address	card:ask.address	train, step 3
 a	how much memory is being used	card:ask.memory	train, step 3
-a	What graphics card do I have	card:ask.graphics	train, step 3
+a	What graphics card do I have	card:ask.graphics | card:about.show	train, step 3
 b	show running processes	card:open.activity	train
 a	Open the task manager	card:open.activity	train
 b	surprise me with a new theme	card:theme.any	looks

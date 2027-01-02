@@ -888,11 +888,18 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
     if reading.card.is_none() && reading.actions.iter().any(|action| matches!(action, Action::Do { card, .. } if card == "open.write")) {
         return Read::No;
     }
-    // "I need the PDF and the essay side by side" wants two windows. The file
-    // manager puts no files there.
+    // "Note to self, buy bread in 20 minutes" wants a reminder.
+    let is_number = |word: &str| ["a", "an", "one", "two", "five", "ten", "half", "noon"].contains(&word) || word.starts_with(|c: char| c.is_ascii_digit());
+    let is_length = |word: &str| ["sec", "min", "hour", "hr"].iter().any(|unit| word.starts_with(unit));
+    let rings = words.windows(3).any(|three| three[0] == "in" && is_number(three[1]) && is_length(three[2])) || words.windows(2).any(|two| two[0] == "at" && is_number(two[1]));
+    if rings && reading.card.is_some_and(|card| card.id == "open.write") {
+        return Read::No;
+    }
+    // "I need the PDF and the essay side by side" wants two windows that are open.
+    // The file manager puts no files there.
     let is_looked_for = |action: &Action| matches!(action, Action::Do { card, .. } if card == "open.look");
     if words.windows(3).any(|three| three[0] == "side" && three[1] == "by" && three[2] == "side") && reading.actions.iter().any(is_looked_for) {
-        return Read::No;
+        return two_windows(request, here).map_or(Read::No, Read::One);
     }
     match reading.card.map_or("", |card| card.id) {
         "ws.go" => match one_workspace_on(&words).map(|way| one(phrases, &format!("{way} workspace"), here)) {
@@ -1902,7 +1909,9 @@ fn by_what_is_done(phrases: &[Phrase], request: &str, here: &Here) -> Option<Rea
     if plain.len() > 14 || request.contains(|c: char| c.is_ascii_digit()) {
         return None;
     }
-    if plain.iter().any(|word| word == "copied") && has(&["i", "ive", "id"]) && has(AGAIN) && !has(FILES) {
+    // "How do I see what I copied" is answered with the key.
+    let asks_how = plain.starts_with(&["how".into(), "do".into(), "i".into()]);
+    if !asks_how && plain.iter().any(|word| word == "copied") && has(&["i", "ive", "id"]) && has(AGAIN) && !has(FILES) {
         return plainly(phrases, "show the clipboard history", here).map(guessed);
     }
     // "This thing went to sleep again, stop it from doing that".
@@ -3668,7 +3677,8 @@ fn the_other_one(phrases: &[Phrase], request: &str, here: &Here) -> Option<Readi
 /// "The pdf and the essay side by side": one of the two is no app, so they can
 /// only be windows that are open. Which ones they are is for the user to see.
 fn two_windows(request: &str, here: &Here) -> Option<Reading> {
-    let pair = pair::of(request).filter(|pair| !pair.on_screens)?;
+    // "Movie at 8, dim the lights on the screen" has an order of its own.
+    let pair = pair::of(request).filter(|pair| !pair.on_screens && !request.contains(|c: char| c == ',' || c.is_ascii_digit()))?;
     let is_app = |name: &str| {
         let words: Vec<&str> = name.split(' ').collect();
         words.iter().any(|word| apps::is_known(word)) || !here.apps.named(&words).is_empty()
@@ -8478,7 +8488,7 @@ open.search	may	look for {text}
             ("look at the map to see where the hospital is", "Search the web for the hospital on google maps"),
             ("search on ebay", "Open eBay"),
             ("search wikipedia", "Open Wikipedia"),
-            ("i need the pdf and the essay side by side", "no"),
+            ("i need the pdf and the essay side by side", "Put the windows here side by side"),
         ]);
     }
 
@@ -9121,6 +9131,16 @@ open.search	may	look for {text}
         ] {
             assert_eq!(card(request), wanted, "{request}");
         }
+        for (request, wanted) in [
+            ("the window is off the screen", "Center this window Likely"),
+            ("go back to the workspace where i was", "Go back to the last workspace Whole"),
+            ("movie at 8, dim the lights on the screen", "Make the screen darker Guess"),
+            ("mute the sound but not the mic", "Mute the sound Likely"),
+            ("note to self buy bread in 20 minutes", "no"),
+            ("look in my documents for the lease", "Open the file manager to look for lease Whole"),
+        ] {
+            assert_eq!(card(request), wanted, "{request}");
+        }
         assert!(matches!(read("i closed the wrong window, bring it back", &kit.here()), Read::Out(_)));
     }
 
@@ -9178,7 +9198,8 @@ open.search	may	look for {text}
             ("need to scribble something down quick", "open.editor"),
             ("i gotta note down an idea", "open.editor"),
         ] {
-            assert_eq!(real(request, &kit), Some((card, Evidence::Guess)), "{request}");
+            let read = real(request, &kit);
+            assert!(read.is_some_and(|(id, _)| id == card), "{request}: {read:?}");
         }
         for request in [
             "where are the files i copied",

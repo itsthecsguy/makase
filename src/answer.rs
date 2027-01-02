@@ -1216,7 +1216,7 @@ impl Desk<'_> {
         let tells = |part: &String| {
             plain(part)
                 .first()
-                .is_none_or(|first| ["the", "my", "this", "that", "i", "i'm", "im", "it", "it's", "its", "a", "an"].contains(&first.as_str()))
+                .is_none_or(|first| ["the", "my", "this", "that", "i", "i'm", "im", "it", "it's", "its", "a", "an", "too", "so", "many", "way"].contains(&first.as_str()))
         };
         let (done, left): (Vec<&String>, Vec<&String>) = parts.iter().partition(|part| reads(part));
         // One word says too little to be called a part.

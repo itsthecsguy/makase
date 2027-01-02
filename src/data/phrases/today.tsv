@@ -2320,7 +2320,7 @@ panel.power	may	<this one> [plugged in|charging|on charge|on the charger] (<or n
 panel.power	may	[did i|have i] (already|even|really) [plug|plugged] <this one> in (already|yet|properly|or not)
 panel.power	may	did i [remember|forget] to plug <this one> in
 panel.power	may	[did i|have i] (already|even|really) [plug|plugged] in (the|my|this) [<computer>|charger] (already|yet|properly|or not)
-panel.power	may	(is|when is|when will) <this one> (be) (already|fully) [charged|full|fully charged] (yet|already|again|up)
+panel.power	may	[is|when is|when will] <this one> (be) (already|fully) [charged|full|fully charged] (yet|already|again|up)
 panel.power	may	will <this one> [die|run out|go flat|go dead|last|make it|hold|hold out] (on me|for) (much) (soon|longer|today|tonight|until tonight|till tonight|all day|all night|through the day|the day|the evening|the night|a while)
 panel.power	may	[do i have|have i got|is there|have we got|do we have] enough <juice> (left) (for|until|till|to get through|to last) (the|a|my|this) <outing>
 panel.bluetooth	may	how [much battery|much charge|much juice|much power|full|charged|empty] (do|does|is|are|have) (my|the|these|this) <cordless> (still) (have|got|left|have left)
@@ -2333,7 +2333,7 @@ what-of	list	[what is|what's|whats|which speaker is|what speaker is|what device 
 panel.sound	may	<what-of> (the|my|this|that|all the) [sound|audio|music|it] [coming|playing|going] (out) [of|from|through|on|to]
 panel.wifi	may	[is there|are there|do i have|do we have|have we got] <more-of> [<wf>|wifis|<wf> network|<wf> networks|network|networks|hotspot|hotspots|connection|connections] (here|around here|around|nearby|near me|in range|i can use|to use|to join|to connect to)
 panel.wifi	may	any [other|better|free|open] [<wf>|wifis|<wf> networks|<wf> network|networks|network|hotspots] (here|around here|around|nearby|near me|in range)
-panel.wifi	may	[am i|are we|is this|is it] (still|already|really|even) (on|using|connected to) (the|my|our) [hotspot|phone hotspot|phone's hotspot|mobile hotspot|guest wifi|guest network|home wifi|home network|work wifi|office wifi|school wifi|right wifi|right network|wrong wifi|wrong network] (or not|again)
+panel.wifi	may	[am i|are we|is this|is it] (still|already|really|even) (on|using|connected to) (the|my|our) [hotspot|phone hotspot|phone's hotspot|mobile hotspot|guest wifi|guest network|home wifi|home network|work wifi|office wifi|school wifi] (or not|again)
 panel.wifi	may	(the|my|this) [<wf>|network|internet] is [connected|on|working|up] or [no|not|off|down]
 panel.screen	may	<spot> (the|a|that) <knob> [for|of] <my> [<screen>|brightness|screen size|second monitor]
 panel.screen	may	[what|how] [size|big|large|wide] is <my> [<screen>|other screen|second screen|external screen]

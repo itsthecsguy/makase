@@ -33,7 +33,7 @@ remind me in 10 min to call mom
 
 Makase reads most everyday requests by itself, from more than 39,000 wordings it knows. For the rest a 64 MB model runs on your CPU, inside the `makase` binary. The model can only pick from an allowlist of 62 `omarchy` commands, 214 Omarchy menu entries and 61 settings.
 
-Nothing you type is sent to Makase or anyone else, with one exception you ask for yourself. "Search for red shoes" opens that search at Google in your browser, and "search youtube for lofi" does it at YouTube. The plan shows the address first.
+Nothing you type is sent to Makase or anyone else, with one exception you ask for yourself. "Search for red shoes" opens that search at Google in your browser, and "search youtube for lofi" or "search amazon for a desk lamp" does it at the site you name. The plan shows the address first.
 
 "Makase" is Japanese for "leave it to me". Omarchy takes its name from omakase, the same word with an honorific.
 
@@ -102,7 +102,7 @@ The list is the file `~/.local/state/makase/misses.jsonl`, which only you can re
 
 - Windows: full screen, floating, on top, bigger, smaller, centered, minimized, see-through, on another workspace or screen, and closed. It works on the window you are in, on the one of an app you name, and it goes to a window by words of its title.
 - Workspaces and screens: go to one by number, to the next or to an empty one. Show the same picture on two screens.
-- Apps, sites and folders: open them, switch to an app that runs, close it. Search the web or YouTube in your browser. It cannot search your files, so it opens the file manager for those.
+- Apps, sites and folders: open them, switch to an app that runs, close it. Search the web, YouTube and about 40 other sites in your browser. It cannot search your files, so it opens the file manager for those.
 - Music: play, pause, next, back, skip ahead, and what is playing.
 - Themes, fonts, backgrounds, the bar and the dock.
 - Gaps, borders, corners, opacity, blur and shadows.
