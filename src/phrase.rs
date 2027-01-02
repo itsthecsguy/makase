@@ -240,10 +240,14 @@ fn places() -> &'static Places {
     PLACES.get_or_init(|| placed(all()))
 }
 
+/// A word and where it is in the phrases, in two ways.
+type Used = (&'static Word, [Vec<usize>; 2]);
+
 fn placed(phrases: &'static [Phrase]) -> Places {
     let mut places = Places::default();
     // By the number of a word first, as that needs no look at its letters.
-    let mut words: Vec<Option<(&Word, [Vec<usize>; 2])>> = Vec::new();
+    // Each has the phrases that start with it, and the ones for `Places::words`.
+    let mut words: Vec<Option<Used>> = Vec::new();
     let mut note = |word: &'static Word, which: usize, at: Option<usize>| {
         if words.len() <= word.number {
             words.resize_with(word.number + 1, || None);
@@ -262,7 +266,7 @@ fn placed(phrases: &'static [Phrase]) -> Places {
         if has_slot {
             places.slots.push(at);
         }
-        each_word(&phrase.parts, &mut |word| note(word, 1, Some(at).filter(|_| !has_slot && !word.idle)));
+        each_word(&phrase.parts, &mut |word| note(word, 1, (!has_slot && !word.idle).then_some(at)));
     }
     for (word, [starts, all]) in words.into_iter().flatten() {
         let halves = word.plain.char_indices().skip(1).filter(|_| word.splits).map(|(end, _)| &word.plain[..end]);
