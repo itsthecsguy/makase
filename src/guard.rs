@@ -16,6 +16,10 @@ use crate::request::{distance, parts};
 use crate::state;
 use crate::switch::plain;
 
+mod meant;
+
+pub use meant::{in_full, skipped_part};
+
 const NO_COMMAND: &str = "Makase has no command for that.";
 pub const SAID_NOT_TO: &str = "Makase did not plan that, because you said not to.";
 const ALL_WINDOWS: &str = "Makase can close this window, an app by its name or every window, but not some of them. For every window, type: close all windows";
@@ -247,6 +251,16 @@ pub fn check(text: &str, actions: &[Action]) -> Option<Action> {
     if for_one_screen(&all) && actions.iter().any(is_everywhere) {
         return handoff(ONE_SCREEN);
     }
+    if meant::makes_another_reminder(text, actions) {
+        return handoff(meant::ONE_REMINDER);
+    }
+    let removes = |action: &Action| matches!(action, Action::Cmd { argv } if argv.last().is_some_and(|route| route.starts_with("remove.")));
+    if actions.iter().any(removes) && meant::deletes_files(text) {
+        return handoff(meant::FILES_STAY);
+    }
+    if actions.iter().any(mutes) && meant::mutes_other_people(text) {
+        return handoff(meant::OTHER_PEOPLE);
+    }
 
     // Each finds the place in a part that asks for the action.
     let asked = |find: &dyn Fn(&Words) -> Option<usize>, otherwise: Action| -> Option<Action> {
@@ -354,7 +368,8 @@ fn wants_a_reader(all: &[String]) -> bool {
 /// What the search would go through is on this computer and not on the web.
 fn is_own(text: &[String]) -> bool {
     const KEPT: &str = "file files folder folders document documents doc docs pdf pdfs photo photos picture pictures image images scan scans resume cv invoice invoices receipt receipts mail mails \
-        email emails message messages note notes contact contacts calendar chat chats download downloads screenshot screenshots recording recordings passport contract spreadsheet presentation";
+        email emails message messages note notes contact contacts calendar chat chats download downloads screenshot screenshots recording recordings passport contract spreadsheet presentation \
+        shift shifts rota roster timetable schedule appointment appointments booking bookings bill bills payslip payslips homework grades tickets orders prescription prescriptions";
     const OPEN: &str = "page tab site website document file pdf window text folder email mail";
     let text = match text {
         [place, rest @ ..] if one_of(place, "in on through inside") => rest,
@@ -434,14 +449,14 @@ pub fn is_taken_back(request: &str) -> bool {
     let plain: Vec<String> = all.iter().map(|word| words(word).join(" ")).collect();
     let run = plain.iter().rev().take_while(|word| word.is_empty() || one_of(word, NOES) || one_of(word, AROUND)).count();
     // What is left in front has to be an order.
-    let is_apart = |at: usize| at > 0 && (all[at - 1].ends_with([',', '.', ';', '!', '…', ':', '-', '–', '—']) || plain[at].is_empty());
+    let is_apart = |at: usize| (1..plain.len()).contains(&at) && (all[at - 1].ends_with([',', '.', ';', '!', '…', ':', '-', '–', '—']) || plain[at].is_empty());
     let has_text = plain.iter().find(|word| !one_of(word, POLITE)).is_none_or(|first| one_of(first, TEXTS));
     let start = plain.len() - run;
     if start > 0 && plain[start..].iter().any(|word| one_of(word, NOES)) && !one_of(&plain[start - 1], NAMES) {
         // "Turn on light mode oh no" needs no comma.
         return !has_text || (start..plain.len()).any(is_apart);
     }
-    (1..plain.len()).any(|at| is_apart(at) && BACK.contains(&plain[at..].join(" ").trim()))
+    (1..plain.len()).any(|at| is_apart(at) && BACK.contains(&plain[at..].join(" ").trim())) || meant::is_called_off(&plain, &is_apart, has_text)
 }
 
 /// "For a minute" in a request, as it was typed. What Makase turns off stays off.
@@ -498,7 +513,12 @@ fn is_told(all: &[String]) -> bool {
     let skipped = rest.iter().take_while(|word| one_of(word, "just have had has already also both")).count();
     let Some(verb) = rest.get(skipped) else { return false };
     let tells = one_of(verb, "always usually often sometimes never might may would could") && rest.get(skipped + 1).is_some_and(|next| !one_of(next, ASKS));
-    one_of(verb, DONE) || tells
+    // "I was about to mute the sound".
+    let nearly = || {
+        let rest = rest.join(" ");
+        ["was about to ", "was going to ", "almost ", "nearly "].iter().any(|start| rest.starts_with(start))
+    };
+    one_of(verb, DONE) || tells || nearly()
 }
 
 /// The same for the whole request. "I muted myself by accident, unmute me" has
@@ -529,10 +549,47 @@ pub fn mutes_at(request: &str, actions: &[Action]) -> bool {
     actions.iter().any(sets) && mutes.is_some_and(|mutes| all[mutes..].iter().any(|word| word == "at"))
 }
 
+fn mutes(action: &Action) -> bool {
+    matches!(action, Action::Cmd { argv } if argv[0] == "audio" && argv.iter().any(|word| word.starts_with("mute")))
+}
+
+/// Why a request that the cards read, or did not, is none for a plan at all.
+fn is_no_order(request: &str, read: &Read) -> Option<String> {
+    let all = words(request);
+    let (actions, card): (&[Action], &str) = match read {
+        Read::One(reading) => (&reading.actions, reading.card.map_or("", |card| card.id)),
+        Read::No => (&[], ""),
+        _ => return None,
+    };
+    let is_read = !actions.is_empty();
+    let opens = ["open.", "focus."].iter().any(|of| card.starts_with(of));
+    let why = if !is_read && meant::is_about_one_reminder(request) {
+        meant::ONE_REMINDER
+    } else if (!is_read || actions.iter().any(mutes)) && meant::mutes_other_people(request) {
+        meant::OTHER_PEOPLE
+    } else if card == "window.close" && meant::says_near(&all) || is_read && meant::only_names(request) {
+        meant::TOLD
+    } else if is_read && meant::forbids_it_all(request) {
+        SAID_NOT_TO
+    } else if opens && meant::wants_it_gone(&all) {
+        WHICH_WINDOW
+    } else if card.starts_with("media.") && meant::presses_a_button(&all) {
+        cover::INSIDE
+    } else {
+        let waits = meant::first_waits(request).and_then(|order| cover::cannot(&order, false));
+        let both = || meant::names_both_sides(&all).filter(|_| actions.len() == 1).map(String::from);
+        return waits.or_else(both);
+    };
+    Some(why.into())
+}
+
 /// What the cards made of a request, held against what it asks for. A phrase
 /// may take in words that want something else, and then the plan is a guess,
 /// or there is none and a sentence says why.
 pub fn held(request: &str, read: Read) -> Read {
+    if let Some(why) = is_no_order(request, &read) {
+        return Read::Out(why);
+    }
     let Read::One(reading) = read else { return read };
     if reading.actions.is_empty() {
         return Read::One(reading);
@@ -627,6 +684,14 @@ fn searched(request: &str, all: &[String], reading: Reading) -> Read {
     if is_own(&said) {
         return Read::Out(OWN_THINGS.into());
     }
+    // "Look up my grandma's birthday" may be about something of their own. "My
+    // Chemical Romance" is what somebody searches for.
+    if said.len() > 1 && said[0] == "my" && all[..before].iter().any(|word| word == "up") {
+        return Read::One(Reading {
+            evidence: Evidence::Guess,
+            ..reading
+        });
+    }
     Read::One(reading)
 }
 
@@ -664,6 +729,17 @@ mod tests {
             "pause the music, no thanks",
             "turn on light mode oh no",
             "close this window, no no",
+            "mute it actually no leave it",
+            "shut down no wait dont im still talking to someone",
+            "restart the computer. no forget it, i havent saved",
+            "open the browser. oh no, never mind, I will do it later",
+            "restart no dont im in the middle of something",
+            "mute the sound no dont do it",
+            "restart, ignore that",
+            "turn off bluetooth, i was joking",
+            "dim the screen, oh it's fine actually",
+            "mute the sound, it's fine as it is",
+            "pause the music, just kidding",
             "open firefox. never mind",
             "hide the bar, cancel that",
             "go to workspace 3 - no",
@@ -685,6 +761,15 @@ mod tests {
             "open firefox please, thank you",
             "remind me in 5 minutes to say no",
             "is the wifi on, yes or no",
+            "volume 50 no wait dont, make it 30",
+            "close firefox, forget it, open spotify instead",
+            "don't close it, just minimize it",
+            "mute it, don't pause it",
+            "open firefox and leave it on the left",
+            "close this window, it's fine, i saved",
+            "remind me in 5 minutes to say no dont",
+            "never mind the music, lock it",
+            "oh never mind i was wrong",
         ] {
             assert!(!is_taken_back(no), "{no}");
         }

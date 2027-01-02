@@ -432,6 +432,7 @@ ws.go	say	<go> (over) to the {n} <workspace>
 ws.go	say	[show|show me|open] the {n} <workspace>
 ws.go	say	<go> <workspace> (number) {n}
 ws.go	may	<go> (over|back) to (number) {n}
+ws.go	may	back to (number) {n}
 ws.go	may	the {n} <workspace>
 ws.go	say	<go> (over|on|back) [to|onto|on] <workspace> (number|no|nr) {n}
 ws.go	say	[bring up|pull up|view] <workspace> (number) {n}

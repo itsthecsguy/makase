@@ -1,0 +1,553 @@
+//! Requests whose words fit a card or a plan that they do not ask for. "Scrap
+//! the dentist reminder" became a new reminder, "we were so close" closed the
+//! window, and "mute it, no leave it" muted.
+//!
+//! Each of these is about a kind of sentence and not about one. What is found
+//! here gets a sentence or is put into the words that were meant.
+
+use super::{has, one_of, pair, words, Words, POLITE, TURN};
+use crate::action::Action;
+use crate::cover;
+
+pub const ONE_REMINDER: &str = "Makase cannot change or take away one reminder. To see them, type: show the reminders. To take all of them away, type: clear all reminders";
+pub const OTHER_PEOPLE: &str = "Makase changes the sound of this computer. It cannot mute other people in a call.";
+pub const FILES_STAY: &str = "Makase cannot delete files. It can open the folder, for example: open my downloads";
+pub const TOLD: &str = "That does not sound like something to do, so nothing was planned.";
+const BOTH_WAYS: &str = "Makase cannot do both of these at once. Say one of them.";
+
+const VERBS: &str =
+    "mute unmute open close turn lock unlock play pause set make put move switch start show hide go stop shut restart dim skip search remind bring take send launch use";
+
+/// What stands behind a request that is taken back: nothing, thanks, or why.
+fn says_no_more(rest: &[String]) -> bool {
+    const WHO: &str = "i i'm im i'll i've ive it it's its he he's hes she she's shes we we're they they're not there there's someone somebody my";
+    let thanks = |word: &String| one_of(word, "please pls thanks thank you sorry ok okay yet now");
+    let rest = &rest[rest.iter().take_while(|word| thanks(word)).count()..];
+    rest.first().is_none_or(|first| one_of(first, WHO)) && !has(&rest.to_vec(), VERBS)
+}
+
+/// How many words take the order in front of them back, and whether they only do
+/// so behind a "no": "leave it" in "mute it, no leave it".
+fn back_by(rest: &[String]) -> Option<(usize, bool)> {
+    let said: Vec<&str> = rest.iter().take(4).map(String::as_str).collect();
+    Some(match said[..] {
+        ["don't" | "dont", "do" | "bother", "it" | "that" | "this", ..] => (3, true),
+        ["do", "not", "do", "it" | "that" | "this"] => (4, true),
+        ["don't" | "dont", ..] => (1, true),
+        ["do", "not", ..] => (2, true),
+        ["leave" | "keep", "it" | "that" | "this", "as" | "how" | "like" | "the", ..] => (rest.len(), true),
+        ["leave" | "keep", "it" | "that" | "this", "on" | "alone" | "be", ..] => (3, true),
+        ["leave" | "keep", "it" | "that" | "this", ..] => (2, true),
+        ["never", "mind", ..] => (2, false),
+        ["forget", "about", "it" | "that", ..] => (3, false),
+        ["forget" | "ignore" | "cancel" | "scratch", "it" | "that" | "this", ..] => (2, false),
+        ["nevermind" | "nvm", ..] => (1, false),
+        ["just", "kidding" | "joking", ..] => (2, false),
+        ["kidding" | "joking" | "jk", ..] => (1, false),
+        ["i", "was" | "am", "joking" | "kidding", ..] => (3, false),
+        ["i'm" | "im", "joking" | "kidding" | "just", ..] if says_it_is_a_joke(&said) => (rest.len(), false),
+        ["it's" | "its", "fine" | "ok" | "okay" | "good", "actually", ..] => (3, false),
+        ["it's" | "its", "fine" | "ok" | "okay" | "good", "as" | "how" | "like", ..] => (rest.len(), false),
+        _ => return None,
+    })
+}
+
+fn says_it_is_a_joke(said: &[&str]) -> bool {
+    said.iter().any(|word| ["joking", "kidding"].contains(word))
+}
+
+/// "Shut down no wait dont, im still talking" and "restart, no forget it". `apart`
+/// says whether a comma or a full stop is in front of the word at a place, and
+/// `needs_it` whether there has to be one.
+pub fn is_called_off(plain: &[String], apart: &dyn Fn(usize) -> bool, needs_it: bool) -> bool {
+    const LEADS: &str = "no nah nope naw wait actually oh";
+    const AROUND: &str = "hmm hm oops ah um uh ok okay sorry please pls but";
+    let is_around = |word: &String| word.is_empty() || one_of(word, LEADS) || one_of(word, AROUND);
+    // There has to be an order in front, and "no wait, never mind" has none.
+    let Some(first) = plain.iter().position(|word| !is_around(word) && !one_of(word, POLITE)) else {
+        return false;
+    };
+    (first + 1..plain.len()).any(|at| {
+        let led = plain[at..].iter().take_while(|word| is_around(word)).count();
+        let has_lead = plain[at..at + led].iter().any(|word| one_of(word, LEADS));
+        let rest = &plain[at + led..];
+        let Some((used, needs_lead)) = back_by(rest) else { return false };
+        let is_apart = apart(at) || apart(at + led);
+        // "I said never mind" and "a song called never mind".
+        let is_name = one_of(&plain[at - 1], "or yes say says said called named saying i we they you");
+        !is_name && (has_lead || is_apart && !needs_lead) && (is_apart || !needs_it) && says_no_more(&rest[used.min(rest.len())..])
+    })
+}
+
+/// "Scrap the dentist reminder", "add 10 minutes to the timer" and "take that
+/// reminder away". A new one and all of them are for the cards and the model.
+pub fn is_about_one_reminder(request: &str) -> bool {
+    const ONE: &str = "reminder timer alarm countdown";
+    const MANY: &str = "reminders timers alarms";
+    const ENDS: &str = "delete remove cancel clear scrap drop forget kill stop ditch erase wipe end bin lose scratch axe deactivate disable";
+    const CHANGES: &str = "move push extend postpone delay shift reschedule snooze rename edit shorten prolong bump lengthen change adjust add pause resume restart reset make bring increase decrease";
+    const NEW: &str = "a an another new one";
+    // Words around one of them that make it something else.
+    const OTHER: &str = "sound sounds bar dock panel widget window app list popup volume notification notifications screen workspace theme font clock louder quieter remind all every each both music video song";
+    // A condition or the next order, and no name for a reminder.
+    const BREAKS: &str = "when while until till after before then if once and or so because";
+    let all = words(request);
+    let Some(at) = all.iter().position(|word| one_of(word, ONE) || one_of(word, MANY)) else {
+        return false;
+    };
+    let is_many = one_of(&all[at], MANY);
+    let start = all[..at].iter().rposition(|word| one_of(word, BREAKS)).map_or(0, |before| before + 1);
+    let front = &all[start..at];
+    if has(&all, OTHER) || front.iter().rev().take(3).any(|word| one_of(word, NEW)) {
+        return false;
+    }
+    let verb = |list: &str| front.iter().position(|word| one_of(word, list));
+    let forbids = |verb: usize| front[..verb].iter().rev().take(2).any(|word| one_of(word, "don't dont never not"));
+    let behind: Words = all[at + 1..].iter().take(3).cloned().collect();
+    let front_words = front.to_vec();
+    let off = |part: &Words| {
+        pair(part, TURN, "off", 3)
+            .or_else(|| pair(part, "take get call", "away off rid out down", 4))
+            .map(|(verb, _)| verb)
+    };
+    // "The dentist reminder take away" and "take that reminder off".
+    let split = front
+        .iter()
+        .position(|word| word == "take")
+        .filter(|_| behind.first().is_some_and(|word| one_of(word, "away off out down")));
+    let ends = verb(ENDS).or_else(|| off(&front_words)).or(split).filter(|verb| !forbids(*verb));
+    if let Some(verb) = ends {
+        // "Delete my old reminders" means all of them, and the model knows that.
+        let is_named = front[verb + 1..]
+            .iter()
+            .any(|word| !one_of(word, "the my of those these any old other off away rid out away down please"));
+        return !is_many || is_named;
+    }
+    let trails = behind.first().is_some_and(|word| one_of(word, ENDS)) || off(&behind) == Some(0);
+    let changes = verb(CHANGES).is_some_and(|verb| !forbids(verb));
+    let more = front.iter().any(|word| word == "more") && front.iter().any(|word| one_of(word, "minute minutes min mins hour hours seconds"));
+    trails && !is_many || changes || more
+}
+
+/// A new reminder for a request that wants one changed or gone.
+pub fn makes_another_reminder(request: &str, actions: &[Action]) -> bool {
+    let makes = |action: &Action| matches!(action, Action::Cmd { argv } if argv.len() > 1 && argv[0] == "reminder" && argv[1].starts_with(|c: char| c.is_ascii_digit()));
+    actions.iter().any(makes) && is_about_one_reminder(request)
+}
+
+/// "Mute everyone else on the call". Makase has the sound of this computer.
+pub fn mutes_other_people(request: &str) -> bool {
+    const PEOPLE: &str = "everyone everybody people participants attendees them guy guys person";
+    let all = words(request);
+    let Some(verb) = all.iter().position(|word| one_of(word, "mute unmute silence")) else {
+        return false;
+    };
+    let rest = &all[verb + 1..];
+    let who = |list: &str| rest.iter().take(4).any(|word| one_of(word, list));
+    let in_a_call = rest
+        .windows(3)
+        .any(|three| one_of(&three[0], "on in") && one_of(&three[1], "the this my") && one_of(&three[2], "call meeting chat lobby"));
+    who("everyone everybody") && who("else") || who("others him her participants attendees") || who(PEOPLE) && in_a_call
+}
+
+/// "Delete the old checkpoints from downloads" came out as the list of packages
+/// to remove.
+pub fn deletes_files(request: &str) -> bool {
+    const PLACES: &str = "downloads documents pictures videos music desktop home folder folders directory disk";
+    const FILES: &str = "file files photo photos picture pictures document documents pdf pdfs screenshot screenshots download downloads folder recording recordings video videos";
+    let all = words(request);
+    let Some(verb) = all.iter().position(|word| one_of(word, "delete remove erase trash bin wipe clean clear")) else {
+        return false;
+    };
+    let rest = &all[verb + 1..];
+    let from = rest
+        .iter()
+        .position(|word| one_of(word, "from in out"))
+        .is_some_and(|at| rest[at..].iter().take(4).any(|word| one_of(word, PLACES)));
+    from || rest.iter().take(4).any(|word| one_of(word, FILES))
+}
+
+/// "We were so close" and "that was close" are about no window.
+pub fn says_near(all: &[String]) -> bool {
+    const IS: &str = "is are was were am i'm we're it's that's its thats im he's she's they're you're feels getting so very too pretty this close";
+    let [before @ .., last] = all else { return false };
+    last == "close" && before.iter().any(|word| one_of(word, IS) && !one_of(word, "this close")) && !has(&before.to_vec(), "want window can to please let")
+}
+
+/// "The movie is called play" and "the button says mute the sound". What
+/// somebody said may well be an order: "mum says turn it down".
+pub fn only_names(request: &str) -> bool {
+    const THINGS: &str = "button sign book note page manual label text message popup dialog guide song movie film game band album track book show series menu key";
+    let all = words(request);
+    let Some(first) = all.first() else { return false };
+    if !one_of(first, "the my a this that our his her") || request.trim_end_matches(['.', '!', ' ']).contains([',', ';', '.', '!']) {
+        return false;
+    }
+    let about = all.iter().take(4).any(|word| one_of(word, THINGS));
+    let called = || all.windows(2).take(6).any(|two| one_of(&two[0], "is are was") && one_of(&two[1], "called named titled"));
+    let says = || all.iter().take(5).any(|word| one_of(word, "says said reads"));
+    let favorite = || all.iter().take(3).any(|word| one_of(word, "favorite favourite")) && has(&all, "is are");
+    called() || about && (says() || favorite())
+}
+
+/// "Do not ever close this window" and "I hope you don't just lock it". The word
+/// between hid the "not" from the phrases.
+pub fn forbids_it_all(request: &str) -> bool {
+    const BETWEEN: &str = "ever really just even actually please go and you dare simply again";
+    const DOES: &str = "mute unmute close lock shut restart reboot turn open pause hide dim switch stop kill log suspend skip minimize delete clear quit enable disable go";
+    let all = words(request);
+    let start = all.iter().take_while(|word| one_of(word, "please pls hey ok okay i hope that you so well")).count();
+    let rest = match &all[start..] {
+        [dont, rest @ ..] if one_of(dont, "don't dont never") => rest,
+        [does, not, rest @ ..] if does == "do" && not == "not" => rest,
+        _ => return false,
+    };
+    let between = rest.iter().take_while(|word| one_of(word, BETWEEN)).count();
+    let hopes = all[..start].iter().any(|word| word == "hope");
+    (between > 0 || hopes) && rest.get(between).is_some_and(|verb| one_of(verb, DOES)) && cover::only_forbids(&format!("don't {}", rest[between..].join(" ")))
+}
+
+/// "Youtube away now" wants it gone, and the cards opened it.
+pub fn wants_it_gone(all: &[String]) -> bool {
+    const OPENS: &str = "open launch start run go show bring put get search look find google play watch visit take switch i i'm im while when";
+    let gone = all.iter().position(|word| one_of(word, "away gone closed shut off"));
+    gone.is_some_and(|at| (1..=3).contains(&at)) && !has(&all.to_vec(), OPENS)
+}
+
+/// "The download is finished then shut down" in the order that `cover` reads:
+/// "when the download is finished, shut down".
+pub fn first_waits(request: &str) -> Option<String> {
+    let all = words(request);
+    let done = all
+        .windows(2)
+        .position(|two| one_of(&two[0], "is are has") && one_of(&two[1], "finished done ready over complete completed through loaded"))?;
+    let then = all[done + 2..].iter().take(2).position(|word| word == "then")?;
+    let starts = !one_of(&all[0], "when once if after as what who i");
+    (starts && done > 0 && done < 6).then(|| format!("when {}, {}", all[..done + 2].join(" "), all[done + 3 + then..].join(" ")))
+}
+
+/// "The bar on the left and right". One thing can be on one side.
+pub fn names_both_sides(all: &[String]) -> Option<&'static str> {
+    const SIDES: &[(&str, &str)] = &[
+        ("left", "right"),
+        ("right", "left"),
+        ("top", "bottom"),
+        ("bottom", "top"),
+        ("brighter", "darker"),
+        ("darker", "brighter"),
+        ("louder", "quieter"),
+        ("quieter", "louder"),
+    ];
+    let both = all
+        .windows(3)
+        .any(|three| one_of(&three[1], "and or") && SIDES.iter().any(|(one, other)| three[0] == *one && three[2] == *other));
+    both.then_some(BOTH_WAYS)
+}
+
+/// "Put a like on this video". It was read as the video to go on.
+pub fn presses_a_button(all: &[String]) -> bool {
+    all.windows(2).any(|two| two[0] == "a" && one_of(&two[1], "like comment thumbs")) || all.first().is_some_and(|first| one_of(first, "subscribe unsubscribe"))
+}
+
+/// "The intro" in "skip the intro". Makase jumps ahead by seconds and does not
+/// know where an intro ends.
+pub fn skipped_part(request: &str) -> Option<String> {
+    const PARTS: &str = "intro ad ads advert adverts commercial commercials credits opening recap sponsor advertisement advertisements";
+    words(request).into_iter().find(|word| one_of(word, PARTS)).map(|part| format!("the end of the {part}"))
+}
+
+/// The request in the words it stands for, where the cards would drop a part of
+/// it or turn it around.
+pub fn in_full(request: &str) -> Option<String> {
+    both_complaints(request).or_else(|| same_way_too(request)).or_else(|| without_what_stays(request))
+}
+
+/// "It's too bright and too quiet" has two things to put right. One of them
+/// alone reads as the reason for the other.
+fn both_complaints(request: &str) -> Option<String> {
+    const CURES: &[(&str, &str)] = &[
+        ("bright", "make the screen darker"),
+        ("dark dim", "make the screen brighter"),
+        ("loud noisy", "turn the sound down"),
+        ("quiet silent", "turn the sound up"),
+        ("small tiny", "make the text bigger"),
+        ("big large huge", "make the text smaller"),
+    ];
+    const AROUND: &str = "it it's its is are the this that that's thats everything all still way far much a bit little just i think find also screen display monitor sound music volume video audio text letters font writing \
+        again now here for me please pls";
+    let text = request.to_lowercase().replace(" and ", ",").replace(" but ", ",").replace(" & ", ",");
+    let mut orders: Vec<&str> = Vec::new();
+    for part in text.split([',', ';', '.', '!']).map(words).filter(|part| !part.is_empty()) {
+        let too = part.iter().position(|word| word == "too")?;
+        let how = part.get(too + 1)?;
+        let (_, cure) = CURES.iter().find(|(words, _)| one_of(how, words))?;
+        if part.iter().enumerate().any(|(at, word)| at != too && at != too + 1 && !one_of(word, AROUND)) {
+            return None;
+        }
+        // "The text is too dark" is about a theme.
+        let about_text = has(&part, "text letters font writing");
+        if about_text != cure.contains("text") && (about_text || has(&part, "screen display monitor")) {
+            return None;
+        }
+        orders.push(cure);
+    }
+    orders.dedup();
+    (orders.len() > 1).then(|| orders.join(" and "))
+}
+
+/// "Wifi off and the night light too" turns both off. The last part has no word
+/// for which way, and the cards took it for "on".
+fn same_way_too(request: &str) -> Option<String> {
+    const THINGS: &[&str] = &[
+        "night light",
+        "nightlight",
+        "wifi",
+        "wi-fi",
+        "bluetooth",
+        "do not disturb",
+        "dnd",
+        "mic",
+        "microphone",
+        "sound",
+        "animations",
+        "gaps",
+        "window gaps",
+        "keyboard light",
+        "keyboard lights",
+        "screensaver",
+    ];
+    let small = request.trim_end_matches(['.', '!', ' ']).to_lowercase();
+    let cut = small
+        .rfind(" and ")
+        .map(|at| (at, at + 5))
+        .into_iter()
+        .chain(small.rfind(", ").map(|at| (at, at + 2)))
+        .max()?;
+    let (front, last) = (&small[..cut.0], words(&small[cut.1..]).join(" "));
+    let last = ["also ", "the same for ", "same for ", "the same with ", "same with "]
+        .iter()
+        .find_map(|lead| last.strip_prefix(lead))
+        .or_else(|| [" too", " also", " as well"].iter().find_map(|end| last.strip_suffix(end)))?;
+    let last = last.trim_start_matches("the ").trim_start_matches("my ");
+    let way = words(front).into_iter().rev().find(|word| one_of(word, "on off"))?;
+    // "On" may also say where: "the bar on the left".
+    let is_way =
+        front.ends_with(&format!(" {way}")) || pair(&words(front), TURN, &way, 4).is_some() || front.split([',', ' ']).filter(|word| *word == way).count() == 1 && way == "off";
+    (is_way && THINGS.contains(&last)).then(|| format!("{front} and turn {way} the {last}"))
+}
+
+/// "Sound off but leave the screen". The cards left, that is closed, a program of
+/// that name.
+fn without_what_stays(request: &str) -> Option<String> {
+    const STAYS: &str = "screen display monitor sound music bar dock wifi bluetooth mic microphone light lights window windows rest others theme wallpaper";
+    let small = request.trim_end_matches(['.', '!', ' ']).to_lowercase();
+    let (at, lead) = [" but leave ", ", leave ", " and leave ", " just leave "]
+        .iter()
+        .find_map(|lead| small.rfind(lead).map(|at| (at, *lead)))?;
+    let rest = words(&small[at + lead.len()..]);
+    let named = rest.iter().skip_while(|word| one_of(word, "the my")).collect::<Vec<_>>();
+    let ends = |word: &str| one_of(word, "alone be");
+    let stays = matches!(named[..], [thing] if one_of(thing, STAYS)) || matches!(named[..], [thing, last] if one_of(thing, STAYS) && ends(last));
+    // Small letters may take more or fewer bytes.
+    (stays && at > 0).then(|| request.get(..at).unwrap_or(&small[..at]).trim_end_matches(',').to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn all_are(is: bool, holds: &dyn Fn(&str) -> bool, requests: &[&str]) {
+        for request in requests {
+            assert_eq!(holds(request), is, "{request}");
+        }
+    }
+
+    #[test]
+    fn one_reminder_is_told_from_a_new_one_and_from_all() {
+        all_are(
+            true,
+            &is_about_one_reminder,
+            &[
+                "scrap the dentist reminder",
+                "delete the bio reminder",
+                "the dentist reminder take away",
+                "never mind the plumber, he has already been, take that reminder away",
+                "dentist is done, take that reminder off",
+                "forget the review reminder",
+                "scrap the 6.30 reminder",
+                "add 10 minutes to the timer",
+                "actually make the timer 30 minutes",
+                "push my reminders back half an hour",
+                "move my 3pm reminder to 4",
+                "give me 5 more minutes on the timer",
+                "get rid of the reminder about the milk",
+                "turn off the 6am alarm",
+                "pause the timer",
+                "delete the dentist reminders",
+                "call off the lunch reminder",
+            ],
+        );
+        all_are(
+            false,
+            &is_about_one_reminder,
+            &[
+                "set a timer for 10 minutes",
+                "add a reminder to buy milk in 20 minutes",
+                "make a 5 minute timer",
+                "make me a reminder in 10 minutes to stop the oven",
+                "remind me in 10 minutes to cancel the alarm",
+                "delete all my reminders",
+                "clear my reminders",
+                "show the reminders",
+                "don't forget the reminder",
+                "start the timer for 10 minutes",
+                "stop the music when the timer ends",
+                "move the timer to the bar",
+                "make the alarm louder",
+                "timer for 20 minutes to stop the oven",
+                "set a new timer",
+            ],
+        );
+    }
+
+    #[test]
+    fn people_files_and_things_that_are_told_are_no_orders() {
+        all_are(
+            true,
+            &mutes_other_people,
+            &["mute everyone else on the call", "mute the others", "can you mute him", "mute everybody in the meeting"],
+        );
+        all_are(
+            false,
+            &mutes_other_people,
+            &[
+                "mute me",
+                "mute everything",
+                "mute the sound",
+                "mute it everyone is still asleep",
+                "mute the mic on the call",
+            ],
+        );
+        all_are(
+            true,
+            &deletes_files,
+            &[
+                "delete the old checkpoints from downloads",
+                "remove that photo",
+                "clean out my downloads",
+                "delete the last screenshot",
+            ],
+        );
+        all_are(false, &deletes_files, &["remove firefox", "uninstall steam", "delete the app gimp"]);
+        all_are(
+            true,
+            &|request| says_near(&words(request)),
+            &["we were so close", "that was close", "i am close", "it's close", "she is close"],
+        );
+        all_are(
+            false,
+            &|request| says_near(&words(request)),
+            &["close", "i want this window to close", "this one close", "please close"],
+        );
+        all_are(
+            true,
+            &only_names,
+            &[
+                "the movie is called play",
+                "my book is called shut down",
+                "the button says mute the sound",
+                "my favorite song is pause",
+            ],
+        );
+        all_are(
+            false,
+            &only_names,
+            &["the sound is too loud", "my wife says turn it down", "the song is called pause, skip it", "mute the sound"],
+        );
+    }
+
+    #[test]
+    fn a_no_with_a_word_behind_it_still_forbids() {
+        all_are(
+            true,
+            &forbids_it_all,
+            &[
+                "do not ever shut down my computer",
+                "please do not just close this window",
+                "i hope you do not mute the sound",
+                "don't you dare restart",
+                "never ever lock the screen",
+                "do not really close this window",
+            ],
+        );
+        all_are(
+            false,
+            &forbids_it_all,
+            &[
+                "don't just mute it, pause it",
+                "do not disturb",
+                "don't ever let the screen sleep",
+                "never turn on the night light",
+                "do not ever show me notifications",
+                "don't lock the screen",
+            ],
+        );
+    }
+
+    #[test]
+    fn what_is_gone_waits_or_goes_both_ways_is_no_order_as_it_stands() {
+        all_are(
+            true,
+            &|request| wants_it_gone(&words(request)),
+            &["ok youtube away now, homework", "spotify off", "netflix gone please"],
+        );
+        all_are(
+            false,
+            &|request| wants_it_gone(&words(request)),
+            &["open youtube", "i'm going away open netflix", "youtube", "take me away to youtube"],
+        );
+        assert_eq!(
+            first_waits("download is finished then computer shut down").as_deref(),
+            Some("when download is finished, computer shut down")
+        );
+        assert_eq!(first_waits("when the download is finished then shut down"), None);
+        assert_eq!(first_waits("i am done, lock it"), None);
+        assert!(names_both_sides(&words("put the bar on the left and right")).is_some());
+        assert!(names_both_sides(&words("firefox left and obsidian right")).is_none());
+        assert!(presses_a_button(&words("on this video a like put")) && !presses_a_button(&words("i would like a dark theme")));
+        assert_eq!(skipped_part("skip the intro").as_deref(), Some("the end of the intro"));
+        assert_eq!(skipped_part("skip 10 seconds"), None);
+    }
+
+    #[test]
+    fn a_request_is_put_into_the_words_it_stands_for() {
+        for (request, full) in [
+            ("it's too bright and too quiet", "make the screen darker and turn the sound up"),
+            ("It's too quiet and too bright!", "turn the sound up and make the screen darker"),
+            ("the screen is too dark, the music is too loud", "make the screen brighter and turn the sound down"),
+            (
+                "turn wifi off while i track and night light too",
+                "turn wifi off while i track and turn off the night light",
+            ),
+            ("bluetooth off and also the night light", "bluetooth off and turn off the night light"),
+            ("turn on the night light, same for do not disturb", "turn on the night light and turn on the do not disturb"),
+            ("sound off but leave the screen", "sound off"),
+            ("Mute the sound, leave the lights alone", "Mute the sound"),
+        ] {
+            assert_eq!(in_full(request).as_deref(), Some(full), "{request}");
+        }
+        for request in [
+            "it's too bright",
+            "it's too bright and i have a headache",
+            "the gaps are too big and the text is too small",
+            "the text is too dark and too small",
+            "put the bar on the left and the dock too",
+            "open spotify and discord too",
+            "pause the music but leave the screen on",
+            "leave the screen",
+            "mute the sound and leave discord",
+        ] {
+            assert_eq!(in_full(request), None, "{request}");
+        }
+    }
+}

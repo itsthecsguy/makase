@@ -204,7 +204,9 @@ fn leaves_out(request: &str, card: Option<&str>) -> Option<Doubt> {
     let ends = matches!(card.effect, Effect::Back | Effect::Cuts) || card.id == "media.pause";
     let place = ["ws.", "focus.", "open.", "window.", "app."].iter().any(|of| card.id.starts_with(of));
     let all_at_once = ["text.bigger", "text.smaller", "glass.on", "glass.off"].contains(&card.id);
-    let left = if all_at_once {
+    let left = if card.id == "media.ahead" {
+        guard::skipped_part(request)
+    } else if all_at_once {
         guard::place_of_all(request)
     } else {
         guard::span(request).filter(|_| stays || ends && !place)
@@ -239,7 +241,9 @@ fn read_cards(request: &str, here: &Here) -> Read {
     if !fast::enabled() || slash::is(request) {
         return Read::No;
     }
-    match guard::held(request, reader::read(request, here)) {
+    let in_full = guard::in_full(request).map(|full| reader::read(&full, here));
+    let read = in_full.filter(|read| matches!(read, Read::One(_))).unwrap_or_else(|| reader::read(request, here));
+    match guard::held(request, read) {
         Read::No => without_time(request, here),
         read => read,
     }
@@ -1185,6 +1189,56 @@ mod tests {
         assert_eq!(left_to_do("make this less wide", step.clone()), step);
         let other = json!({ "event": "proposal", "card": "sound.set" });
         assert_eq!(left_to_do("volume to 20", other.clone()), other);
+    }
+
+    /// What the cards make of a request: the actions, or the sentence.
+    fn meant(request: &str, kit: &cards::tests::Kit) -> String {
+        match read_cards(request, &kit.here()) {
+            Read::One(reading) => {
+                let says = |action: &Action| match action {
+                    Action::Cmd { argv } => argv.join(" "),
+                    Action::Do { card, .. } => card.clone(),
+                    Action::Set { key, to } => format!("{key} {to}"),
+                    other => format!("{other:?}"),
+                };
+                let guess = if reading.evidence == Evidence::Guess { "? " } else { "" };
+                format!("{guess}{}", reading.actions.iter().map(says).collect::<Vec<_>>().join(" + "))
+            }
+            Read::Out(why) => why,
+            Read::Which(_) => "which".into(),
+            Read::No => "no".into(),
+        }
+    }
+
+    #[test]
+    fn a_request_is_read_for_what_it_means() {
+        let kit = kit();
+        for (request, want) in [
+            ("it's too bright and too quiet", "brightness display 10%- + audio output volume raise"),
+            ("it's too quiet and too bright", "audio output volume raise + brightness display 10%-"),
+            ("turn wifi off while i track and night light too", "net.wifi_off + toggle nightlight off"),
+            ("sound off but leave the screen", "audio output muted on"),
+            ("cancel the timer", "reminder clear"),
+            ("mute everything", "audio output muted on"),
+            ("close", "window.close"),
+            ("i was about to mute the sound", "? audio output muted on"),
+            ("do not ever lock the screen", guard::SAID_NOT_TO),
+            ("i hope you do not mute the sound", guard::SAID_NOT_TO),
+            ("scrap the dentist reminder", "Makase cannot change or take away one"),
+            ("mute everyone else on the call", "Makase changes the sound of this computer"),
+            ("we were so close", "That does not sound like"),
+            ("the movie is called play", "That does not sound like"),
+            ("ok youtube away now, homework", "Makase is not sure what to close"),
+            ("download is finished then computer shut down", "Makase acts right away"),
+            ("put the bar on the left and right", "Makase cannot do both"),
+            ("on this video a like put", "Makase cannot work inside"),
+            ("look up my shifts for next week", "Makase searches the web. It cannot"),
+        ] {
+            let got = meant(request, &kit);
+            let is_sentence = want.starts_with(|c: char| c.is_uppercase());
+            assert!(got == want || is_sentence && got.starts_with(want), "{request}: {got}");
+        }
+        assert_eq!(leaves_out("skip the intro", Some("media.ahead")), Some(Doubt::Left("the end of the intro".into())));
     }
 
     #[test]
