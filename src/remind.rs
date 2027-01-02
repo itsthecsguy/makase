@@ -83,7 +83,7 @@ const SETS: &[&str] = &[
     "set", "set up", "set me", "start", "start me", "make", "make me", "create", "add", "give me", "i need", "i want", "i'd like", "put on", "put", "run", "begin", "do", "get me",
     "new",
 ];
-const ARTICLES: &[&str] = &["a", "an", "the", "my", "another", "one", "new", "quick", "short"];
+const ARTICLES: &[&str] = &["a", "an", "the", "my", "another", "one more", "one", "new", "quick", "short"];
 /// Between the time and the text.
 const LINKS: &[&str] = &[
     "to",
@@ -487,6 +487,8 @@ impl Reader<'_> {
         }
         let name = if start > at { words.text(at, start) } else { rest(ring) };
         let ring = words.eat(ring, &["session", "clock"]).unwrap_or(ring);
+        // "A timer that rings in 11 minutes".
+        let ring = words.eat(ring, &["that rings", "that goes off", "that ends", "to ring", "to go off"]).unwrap_or(ring);
         if words.at(ring - 1) == "pomodoro" && ring == words.len() || words.is_one(ring - 1, &["session"]) && ring == words.len() {
             return Some(Set { minutes: POMODORO, text: name });
         }
@@ -811,6 +813,10 @@ impl Reader<'_> {
         if starts.len() < 2 || starts.len() > 5 || !is_named && !starts[1..].iter().all(|(_, waits)| *waits) {
             return None;
         }
+        // "Remind me in 10 minutes to buy 2 apples and 3 for Tom" has one time.
+        if lead.iter().any(|word| word == "remind") && starts[1..].iter().any(|(start, _)| words.length(*start).is_none()) {
+            return None;
+        }
         // In "1 and 2 hours" the 1 is an hour, too.
         let is_long = words.read.iter().any(|word| word.contains("hour") || word.ends_with("hr") || word.ends_with("hrs"));
         let bare = starts.iter().filter(|(start, _)| words.length(*start).is_none()).count();
@@ -865,6 +871,19 @@ fn read_at(request: &str, now: (u32, u32), passing: &dyn Fn(u32) -> u32) -> Opti
         .several()
         .or_else(|| reader.each_with_a_time())
         .or_else(|| reader.one().or_else(|| reader.titled()).map(|set| vec![set]))
+}
+
+/// The same, and "20 min timer for the rice, 35 for the chicken" as two. In one piece
+/// the second is in the text of the first.
+fn all_at(request: &str, now: (u32, u32), passing: &dyn Fn(u32) -> u32) -> Option<Vec<Set>> {
+    let sets = read_at(request, now, passing)?;
+    let each = || {
+        let parts = reader::each_timed(request).filter(|_| sets.len() == 1)?;
+        let all: Option<Vec<Vec<Set>>> = parts.iter().map(|part| read_at(part, now, passing)).collect();
+        // "An hour and ten minutes" is one length.
+        Some(all?.concat()).filter(|all| all[0].minutes == sets[0].minutes)
+    };
+    Some(each().unwrap_or(sets))
 }
 
 /// Whether a part of a text is an order of its own, as in "to call Sam and mute the
@@ -991,7 +1010,7 @@ pub fn read(request: &str, here: &Here) -> Read {
     if [" every ", " each ", " daily", " weekly", " hourly"].iter().any(|word| front(word).is_some()) && !request.contains(" to ") {
         return Read::Out(ONCE.into());
     }
-    let Some(sets) = read_at(request, now, &clock::passing) else {
+    let Some(sets) = all_at(request, now, &clock::passing) else {
         return later(request, now, here).map_or(Read::No, Read::Out);
     };
     if sets.iter().any(|set| has_an_order(&set.text, here)) {
@@ -1035,7 +1054,7 @@ mod tests {
     const NOW: (u32, u32) = (14 * 60 + 46, 0);
 
     fn said(request: &str) -> String {
-        let sets = read_at(request, NOW, &|minutes| minutes);
+        let sets = all_at(request, NOW, &|minutes| minutes);
         let shown = |set: &Set| format!("{} {}", set.minutes, set.text).trim_end().to_string();
         sets.map_or("no".into(), |sets| sets.iter().map(shown).collect::<Vec<_>>().join("; "))
     }
@@ -1104,6 +1123,9 @@ mod tests {
             ("25 min timer for the invoice stuff", "25 the invoice stuff"),
             ("1h20 timer, render", "80 render"),
             ("timer 1h30", "90"),
+            ("one more timer, 1 hour and a half", "90"),
+            ("a timer that rings in 11 minutes", "11"),
+            ("20 min timer for the rice, 35 for the chicken", "20 the rice; 35 the chicken"),
             ("set a timer for 1:30 hours", "90"),
             ("set a timer for an hour and a half", "90"),
             ("set a timer for 50 minutes called logo draft", "50 logo draft"),
@@ -1148,6 +1170,8 @@ mod tests {
             ("remind me in an hour and ten minutes to refill the meter", "70 refill the meter"),
             ("timer for an hour and 10 minutes", "70"),
             ("two timers please, 6 and 9 minutes", "6; 9"),
+            ("remind me in 10 minutes to buy 2 apples and 3 for Tom", "10 buy 2 apples and 3 for Tom"),
+            ("remind me in 5 and 10 minutes", "5; 10"),
             ("set a timer for 8 and one for 12 minutes", "8; 12"),
             ("two timers, 1 and 2 hours", "60; 120"),
             ("set a timer for 8 and one for 2 hours", "no"),

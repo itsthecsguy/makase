@@ -156,6 +156,10 @@ pub fn completed(answer: &str, said: &str, here: &Here) -> Option<Completed> {
     if words.is_empty() || words.len() > 4 {
         return None;
     }
+    // "No do not disturb for now" says what should not be, and that is no value.
+    if ["no", "not", "dont", "never", "without"].contains(&phrase::plain(words[0]).as_str()) {
+        return None;
+    }
     // "Mute the sound" and "open Firefox" are requests of their own.
     let is_whole = |text: &str| matches!(reader::read(text, here), Read::One(reading) if reading.evidence == Evidence::Whole);
     let value = words.join(" ");
@@ -790,6 +794,7 @@ mod tests {
             ("restart it", "the wifi", "Restart Wi-Fi"),
             ("change the keyboard layout", "german", "model: change the keyboard layout to german"),
             ("set the volume", "undo", "no"),
+            ("no alarm tomorrow", "no do not disturb for now", "no"),
             // These are requests of their own.
             ("set the volume", "mute the sound", "no"),
             ("set the volume", "dark mode", "no"),

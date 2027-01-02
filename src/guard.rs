@@ -459,7 +459,16 @@ pub fn is_taken_back(request: &str) -> bool {
     if one_of(&plain[first], "don't dont cancel stop abort") || plain[first] == "do" && plain.get(first + 1).is_some_and(|next| next == "not") {
         return false;
     }
-    (1..plain.len()).any(|at| is_apart(at) && BACK.contains(&plain[at..].join(" ").trim()))
+    // "Actually, forget it" has small words in front.
+    let said = |at: usize| {
+        plain[at..]
+            .iter()
+            .skip_while(|word| word.is_empty() || one_of(word, AROUND))
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    (1..plain.len()).any(|at| is_apart(at) && BACK.contains(&said(at).trim()))
 }
 
 /// "For a minute" in a request, as it was typed. What Makase turns off stays off.
@@ -686,6 +695,7 @@ mod tests {
             "hide the bar, cancel that",
             "go to workspace 3 - no",
             "search for cheap flights, nah",
+            "set a timer for 10 min, actually forget it",
         ] {
             assert!(is_taken_back(yes), "{yes}");
         }
