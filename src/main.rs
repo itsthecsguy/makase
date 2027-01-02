@@ -268,6 +268,9 @@ fn from_card(read: &Read, picked: bool, here: &Here) -> Result<Option<serde_json
             _ => {
                 let basis = Basis { picked, ..reading.basis() };
                 let mut event = planned(&reading.actions, &basis, here.catalog, here.sys)?;
+                if reading.evidence == Evidence::Guess && event["event"] == "proposal" {
+                    Doubt::Guess.write(&mut event);
+                }
                 rows(&mut event);
                 event
             }
