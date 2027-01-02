@@ -145,6 +145,33 @@ fn wait(said: &Clock, day: Day, now: (u32, u32)) -> u32 {
     at + if late { 2 * DAY } else { DAY } - now.0
 }
 
+/// "Tmrw" and "tomorow" as the day they are. Passed over, 8 o'clock was today.
+fn in_full(word: &str) -> String {
+    const TOMORROW: &[&str] = &[
+        "tmrw",
+        "tmr",
+        "tmw",
+        "tmrrw",
+        "tmoro",
+        "tmrow",
+        "tomoz",
+        "tomo",
+        "tomorow",
+        "tommorow",
+        "tommorrow",
+        "tomorro",
+        "tommorro",
+        "tomorrw",
+        "tomrrow",
+        "tomarrow",
+        "2moro",
+        "2morrow",
+        "2mrw",
+        "morrow",
+    ];
+    if TOMORROW.contains(&word) { "tomorrow" } else { word }.into()
+}
+
 /// `request` with each time of day in it as minutes from `now`. A request that
 /// is not for a reminder, or that says "in 20 minutes" already, stays as it is.
 pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
@@ -170,7 +197,10 @@ pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
         "weekdays",
     ];
     let typed: Vec<&str> = request.split(' ').collect();
-    let read: Vec<String> = typed.iter().map(|word| close_edge(open_edge(word)).trim_end_matches('?').to_lowercase()).collect();
+    let read: Vec<String> = typed
+        .iter()
+        .map(|word| in_full(&close_edge(open_edge(word)).trim_end_matches('?').to_lowercase()))
+        .collect();
     let word = |at: usize| read.get(at).map_or("", String::as_str);
     if !read.iter().any(|word| word.starts_with("remind")) || request.starts_with('/') {
         return request.to_string();
@@ -196,8 +226,21 @@ pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
     // the time.
     let mut day = Day::default();
     let mut day_words = 0..0;
+    // "Remind me at 10 that the meeting starts at 11" is for 10, and the rest is
+    // what it says.
+    let (mut is_set, mut is_told) = (false, false);
     let mut at = 0;
     while at < typed.len() {
+        is_told = is_set && (is_told || ["to", "that", "about"].contains(&word(at)));
+        // "And at 6 to eat" is for a second one.
+        if at > 0 && ["and", "then"].contains(&word(at - 1)) {
+            (is_set, is_told) = (false, false);
+        }
+        if is_told {
+            out.push(typed[at].into());
+            at += 1;
+            continue;
+        }
         // "Tomorrow to buy milk and at 5pm to leave" says no day for the 5pm.
         let anew = !day_words.is_empty() && at > 0 && ["and", "then"].contains(&word(at - 1));
         match phrase(&read, &typed, at, if anew { Day::default() } else { day }, now) {
@@ -209,6 +252,7 @@ pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
                 let last = typed[end - 1];
                 let mark = if last.ends_with(',') { "," } else { "" };
                 let unit = if minutes == 1 { "minute" } else { "minutes" };
+                (is_set, is_told) = (true, false);
                 out.extend(["in".into(), minutes.to_string(), format!("{unit}{mark}")]);
                 at = end;
             }
@@ -365,12 +409,15 @@ mod tests {
             ("remind me at 12 tonight to sleep", "remind me in 554 minutes to sleep"),
             ("remind me at 7 in the morning to run", "remind me in 974 minutes to run"),
             ("remind me tomorrow at 9 to run", "remind me in 1094 minutes to run"),
+            ("remind me tmrw at 9 to run", "remind me in 1094 minutes to run"),
+            ("remind me tomorow at 9am to run", "remind me in 1094 minutes to run"),
             ("remind me at 9am tomorrow to run", "remind me in 1094 minutes to run"),
             ("remind me tomorrow at 1pm to eat", "remind me in 1334 minutes to eat"),
             // More than a day, which the planner refuses with the range.
             ("remind me tomorrow at 5pm to eat", "remind me in 1574 minutes to eat"),
             ("remind me at 5pm to leave and at 6pm to eat", "remind me in 134 minutes to leave and in 194 minutes to eat"),
             ("remind me at 5pm about the 6pm call", "remind me in 134 minutes about the 6pm call"),
+            ("remind me at 5pm that it starts at 6", "remind me in 134 minutes that it starts at 6"),
             ("remind me at 5pm, to leave", "remind me in 134 minutes, to leave"),
             // The half of the day that is said goes before the rule for tomorrow.
             ("remind me tomorrow morning at 6 to run", "remind me in 914 minutes to run"),
@@ -439,7 +486,7 @@ mod tests {
             // The day is for the first time and not for a time in the message.
             (
                 "remind me tomorrow at 9 to buy tickets for the show at 8pm",
-                "remind me in 1094 minutes to buy tickets for the show in 314 minutes",
+                "remind me in 1094 minutes to buy tickets for the show at 8pm",
             ),
             // From 10 on, for as long as it takes.
             ("remind me tomorrow 10 to 5 to water the plants", "remind me in 1154 minutes to 5 to water the plants"),

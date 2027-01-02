@@ -442,6 +442,21 @@ An order that is taken back in the same line, such as "mute the sound, nah" or "
 
 `src/guard.rs` goes further for plans that end or delete something. Without words for it in the request they are not planned at all.
 
+`src/guard/meant.rs` has the kinds of sentences whose words fit a plan they do not ask for. These get a sentence and no plan:
+
+- Changing or removing one reminder, as in "scrap the dentist reminder" or "add 10 minutes to the timer". It came out as a new reminder.
+- Muting other people in a call, and deleting files.
+- A "do not" with a word behind it, as in "do not ever lock the screen".
+- What only names or tells something, as in "we were so close" and "the movie is called play".
+- An order that waits for something to be done, as in "the download is finished, then shut down".
+- Two sides for one thing, as in "the bar on the left and right".
+
+Some more are put into plainer words before the cards read them. "It's too bright and too quiet" is two orders. "Wifi off and the night light too" turns both off. "Sound off but leave the screen" only mutes. "Mute it no pause it" only pauses.
+
+Three plans say what they leave out. "Cancel the timer" clears every reminder, "skip the intro" jumps ahead by 30 seconds, and "in a new window" is up to the browser. A reminder for a request with no time in it asks for the minutes.
+
+An order can also be taken back with the reason behind it, as in "restart, no forget it, I haven't saved".
+
 ### Questions
 
 `src/state.rs` tells a question from an order by how it starts, and reads which setting it is about from its words. If they do not say, the model reads the question as if it were an order, and the setting its reply would change is the topic. The answer is read from the desktop at that moment, never from the model. When Omarchy does not say, Makase says it could not read it. A command that asks a service, such as the one for the volume, gets 10 seconds. A question that needs two of them can take 20. One that hangs would otherwise hold up every later request of the session. Hyprland's own values and the list of keys have no such limit. A question never changes anything, and one with more than ten words is not matched to a setting. What is only said around a question does not count, such as "at the moment" or the remark in "I'm about to join a call, is my mic muted".
@@ -959,6 +974,7 @@ src/hints.rs     the words, web addresses and file names a reply may copy from t
 src/prompt.rs    the prompt, in the exact form the model was trained on
 src/wire.rs      the model's reply formats, JSON and compact
 src/guard.rs     words a request needs for a shutdown and other changes with a cost
+src/guard/       sentences that fit a plan they do not ask for
 src/about.rs     whether a plan is about what the request names
 src/notices.rs   requests about notifications, which the model does not know
 src/answer.rs    one request from the words to the event, and when a plan is a guess
