@@ -518,6 +518,10 @@ fn nothing_to_do(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) 
         "window.kill" if window.id.pid == 0 => "Hyprland does not say which program this window belongs to.",
         "window.min" if window.workspace_name == MINIMIZED => "This window is minimized already.",
         "window.min" if hidden => "This window is on a hidden workspace. It cannot be minimized from there.",
+        "window.min" => match stays_open(window, sys, paths) {
+            Some(why) => why,
+            None => return Ok(None),
+        },
         "window.restore" if window.workspace_name != MINIMIZED => "This window is not minimized.",
         "window.float" if flat && window.floating => "This window floats already.",
         "window.tile" if flat && !window.floating => "This window is tiled already.",
@@ -807,6 +811,7 @@ fn detail(deed: &Deed, window: &Window, sys: &dyn System, paths: &Paths) -> Resu
 /// The hidden workspace that Omarchy's keys call the scratchpad.
 const SCRATCHPAD: &str = "special:scratchpad";
 const MINIMIZE: &str = "omarchy-hyprland-window-minimize";
+const LAYOUT: &str = "omarchy-hyprland-workspace-layout-current";
 
 /// The program as it calls itself, as safe to show as a title is.
 fn program(window: &Window) -> String {
@@ -955,16 +960,36 @@ fn is_gone(id: &WindowId, sys: &dyn System) -> Result<bool, String> {
     Ok(false)
 }
 
+/// Why Omarchy would leave this window where it is. Its command then ends well
+/// and says nothing. Each release has a condition of its own, so this goes by
+/// the command that is here. One that cannot be read may work.
+fn stays_open(window: &Window, sys: &dyn System, paths: &Paths) -> Option<&'static str> {
+    let command = paths.bins().find_map(|bin| std::fs::read_to_string(bin.join(MINIMIZE)).ok())?;
+    let says = |program: &str, args: &[&str]| {
+        let out = sys.ask(program, &crate::system::words(args)).ok().filter(|out| out.ok)?;
+        Some(out.stdout.trim().to_string()).filter(|said| !said.is_empty())
+    };
+    // Omarchy 4.5.
+    if command.contains(LAYOUT) && says(LAYOUT, &[&window.workspace.to_string()]).is_some_and(|layout| layout != "floating") {
+        return Some("This Omarchy only minimizes windows on a workspace where they float. To get there, type: switch the workspace layout");
+    }
+    // Omarchy 4.6.
+    if command.contains("omarchy-dock visibility") && says("omarchy", &["dock", "visibility"]).is_some_and(|dock| dock == "off") {
+        return Some("The dock is off, and a minimized window waits there. To turn it on, type: show the dock");
+    }
+    None
+}
+
 fn minimize(id: &WindowId, sys: &dyn System) -> Result<(), String> {
     hypr::at(id)?;
     let out = sys
         .run(MINIMIZE, std::slice::from_ref(&id.address))
         .map_err(|why| format!("could not start {MINIMIZE}: {why}"))?;
-    // It does nothing and says so to nobody when there is no dock.
+    // It can do nothing and say so to nobody. See `stays_open`.
     if out.ok && hypr::wait(|| again(id, sys), |now| now.workspace_name == MINIMIZED)? {
         Ok(())
     } else {
-        Err("Minimizing needs the dock.".into())
+        Err("Omarchy did not minimize this window, and it does not say why.".into())
     }
 }
 
@@ -2300,6 +2325,19 @@ mod tests {
 
     impl System for Desk {
         fn run(&self, program: &str, args: &[String]) -> io::Result<Output> {
+            if program == LAYOUT || program == "omarchy" {
+                let says = |stdout: &str| {
+                    Ok(Output {
+                        ok: true,
+                        stdout: stdout.into(),
+                        ..Default::default()
+                    })
+                };
+                return match program {
+                    LAYOUT => says(if args[0] == self.floats.get() { "floating\n" } else { "dwindle\n" }),
+                    _ => says(if self.dock.get() { "first-app\n" } else { "off\n" }),
+                };
+            }
             assert_eq!((program, args.len()), (MINIMIZE, 1));
             self.sent.borrow_mut().push(format!("{program} {}", args[0]));
             if self.dock.get() && !self.win(&args[0]).pinned {
@@ -2970,11 +3008,42 @@ mod tests {
 
         let desk = Desk::new();
         desk.dock.set(false);
-        assert_eq!(apply("window.min", &[], &desk).unwrap_err(), "Minimizing needs the dock.");
+        assert_eq!(
+            apply("window.min", &[], &desk).unwrap_err(),
+            "Omarchy did not minimize this window, and it does not say why."
+        );
         desk.edit("0xa", |win| win.workspace = "special:scratchpad".into());
         let on = desk.id();
         let deed = Deed::of("window.min", &[], Some(&on)).unwrap();
         assert!(plan(&deed, &desk, &temp_paths()).unwrap().already.unwrap().contains("hidden workspace"));
+    }
+
+    /// Omarchy's command does nothing then, ends well and says nothing.
+    #[test]
+    fn a_window_that_omarchy_would_not_minimize_is_told_before() {
+        let mut desk = Desk::new();
+        desk.paths.menus = vec![desk.paths.state_dir.join("share/default/omarchy/omarchy-menu.jsonc")];
+        let bin = desk.paths.bins().next().unwrap();
+        std::fs::create_dir_all(&bin).unwrap();
+        let script = |text: &str| std::fs::write(bin.join(MINIMIZE), text).unwrap();
+
+        // As in Omarchy 4.5.
+        script("[[ $(omarchy-hyprland-workspace-layout-current \"$ws\") == floating ]] || exit 0");
+        let why = already("window.min", &[], &desk);
+        assert!(why.contains("where they float") && why.ends_with("type: switch the workspace layout"), "{why}");
+        desk.floats.set("1");
+        assert_eq!(planned("window.min", &[], &desk).already, None);
+
+        // As in Omarchy 4.6, where the layout does not matter.
+        desk.floats.set("none");
+        script("[[ $(omarchy-dock visibility) == off ]] && exit 0");
+        assert_eq!(planned("window.min", &[], &desk).already, None);
+        desk.dock.set(false);
+        let why = already("window.min", &[], &desk);
+        assert!(why.contains("The dock is off") && why.ends_with("type: show the dock"), "{why}");
+        // One that does not say what it goes by may work.
+        script("hyprctl dispatch");
+        assert_eq!(planned("window.min", &[], &desk).already, None);
     }
 
     #[test]

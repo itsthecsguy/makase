@@ -357,6 +357,8 @@ fn already(argv: &[String], sys: &dyn System) -> Option<&'static str> {
             "Everything is as big as it gets already",
         ),
         // Omarchy waits 2 seconds for an adapter that is not there.
+        // It closes itself again at once.
+        "shell shell toggle omarchy.power" => (!sys.has_battery(), "This computer has no battery, and the power panel of Omarchy only opens with one"),
         "bluetooth power on" => (sys.has_bluetooth() && switch::flag(sys, &["bluetooth", "power", "is-on"])?, "Bluetooth is on already"),
         _ => return None,
     };
@@ -706,6 +708,10 @@ mod tests {
         assert_eq!(said("bar background none"), "The bar is see-through already.");
         // Bluetooth is never said to be off already, as an adapter that is slow looks the same.
         assert_eq!(said("bluetooth power off"), "omarchy bluetooth power off");
+        // That panel closes itself at once on a computer without a battery.
+        assert_eq!(said("shell shell toggle omarchy.power"), "omarchy shell shell toggle omarchy.power");
+        sys.no_battery.set(true);
+        assert!(said("shell shell toggle omarchy.power").starts_with("This computer has no battery"));
     }
 
     #[test]

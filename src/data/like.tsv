@@ -189,6 +189,14 @@ dock.hide	tuck the dock away
 dock.hide	get the dock out of the way
 dock.hide	the dock should slide away
 dock.hide	no dock on screen all the time
+dock.off	i have no use for a dock
+dock.off	get by without the dock
+dock.off	the dock can go for good
+dock.off	never show the dock again
+dock.off	i can do without the dock
+dock.off	the dock has to go
+dock.off	no more app strip
+dock.off	take the dock out completely
 dock.show	the dock should stay
 dock.show	always show the dock
 dock.show	stop hiding the dock

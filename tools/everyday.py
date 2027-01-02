@@ -98,6 +98,7 @@ FIXED = {
     "bar.clear": "bar background none",
     "bar.solid": "bar background opaque",
     "dock.hide": "dock autohide on",
+    "dock.off": "dock visibility off",
     "dock.show": "dock autohide off",
     "gaps.off": "hyprland window gaps off",
     "gaps.on": "hyprland window gaps on",

@@ -48,6 +48,11 @@ pub trait System {
         true
     }
 
+    /// Whether this computer runs on a battery of its own, or may.
+    fn has_battery(&self) -> bool {
+        true
+    }
+
     /// Like `run`, for a command that may open a window. When it does, it is not
     /// waited for any longer.
     fn launch(&self, program: &str, args: &[String]) -> io::Result<Output> {
@@ -266,11 +271,26 @@ fn warmth_at(socket: &Path, age: Duration) -> Option<u32> {
 
 /// Starts the script behind a command of Omarchy when it is sure which one that is.
 fn command_for(program: &str, args: &[String]) -> Command {
+    let beside = env("HOME").filter(|_| program == "omarchy").and_then(|home| beside_the_bar(args, Path::new(&home)));
     let script = if program == "omarchy" { script_here(args) } else { None };
     let (program, args) = script.as_ref().map_or((OsStr::new(program), args), |(script, n)| (script.as_os_str(), &args[*n..]));
     let mut command = Command::new(program);
     command.args(args);
+    if let Some(folder) = beside {
+        command.env("TMPDIR", folder);
+    }
     command
+}
+
+/// Where the commands of the bar and the dock should write their new
+/// `shell.json` before they move it into place. Omarchy 4.5 writes it in `/tmp`.
+/// That is another disk, so the move is a copy, and a shell that reads the file
+/// in the middle of it finds it empty. It then takes its defaults, closes the box
+/// with every plugin, and at times saves them over what the user had. In the same
+/// folder the move is done in one step. Omarchy 4.6 does it that way itself.
+fn beside_the_bar(args: &[String], home: &Path) -> Option<PathBuf> {
+    args.first().filter(|first| ["bar", "dock"].contains(&first.as_str()))?;
+    Some(home.join(".config/omarchy")).filter(|folder| folder.join("shell.json").is_file())
 }
 
 /// Its socket was asked once and never answered. A change asks up to four
@@ -509,6 +529,14 @@ impl System for RealSystem {
         bluetooth_in(Path::new("/sys/class"))
     }
 
+    fn has_battery(&self) -> bool {
+        // Omarchy's own answer counts when the kernel lists none.
+        battery_in(Path::new("/sys/class"))
+            || self
+                .ask("omarchy", &words(&["battery", "status", "--shell"]))
+                .is_ok_and(|out| out.ok && out.stdout.contains("percentage\t"))
+    }
+
     fn hypr(&self, request: &str) -> io::Result<String> {
         let socket = hyprland_socket().ok_or(io::ErrorKind::NotFound)?;
         say_to_hyprland(&socket, request, Duration::from_secs(2))
@@ -674,6 +702,17 @@ fn bluetooth_in(class: &Path) -> bool {
     };
     let other = |kind: String| kind.trim() != "bluetooth";
     !adapters.is_empty() || switches.iter().any(|switch| !std::fs::read_to_string(switch.path().join("type")).is_ok_and(other))
+}
+
+/// A mouse or a headset has a battery too. The kernel says `Device` for those.
+fn battery_in(class: &Path) -> bool {
+    let supplies = match std::fs::read_dir(class.join("power_supply")) {
+        Ok(supplies) => supplies.flatten(),
+        Err(why) => return why.kind() != io::ErrorKind::NotFound || !class.is_dir(),
+    };
+    let says = |supply: &Path, what: &str| std::fs::read_to_string(supply.join(what)).unwrap_or_default().trim().to_string();
+    let mut all = supplies.map(|supply| supply.path());
+    all.any(|supply| ["Battery", "UPS"].contains(&says(&supply, "type").as_str()) && says(&supply, "scope") != "Device")
 }
 
 /// The control group of a process. There is none to read once it has ended.
@@ -924,6 +963,7 @@ pub mod fake {
         once: RefCell<Vec<(String, Output)>>,
         missing: RefCell<Vec<String>>,
         pub no_bluetooth: Cell<bool>,
+        pub no_battery: Cell<bool>,
         open: RefCell<Vec<App>>,
         /// The commands that were started with `launch`.
         pub launched: RefCell<Vec<String>>,
@@ -1023,6 +1063,10 @@ pub mod fake {
 
         fn has_bluetooth(&self) -> bool {
             !self.no_bluetooth.get()
+        }
+
+        fn has_battery(&self) -> bool {
+            !self.no_battery.get()
         }
 
         fn launch(&self, program: &str, args: &[String]) -> io::Result<Output> {
@@ -1645,6 +1689,42 @@ mod tests {
         std::fs::remove_dir_all(&switches).unwrap();
         std::fs::write(&switches, "").unwrap();
         assert!(bluetooth_in(&class));
+    }
+
+    #[test]
+    fn the_bar_is_written_next_to_where_it_goes() {
+        let home = std::env::temp_dir().join(format!("makase-beside-{}", std::process::id()));
+        let folder = home.join(".config/omarchy");
+        let of = |line: &[&str]| beside_the_bar(&words(line), &home);
+        std::fs::create_dir_all(&folder).unwrap();
+        assert_eq!(of(&["bar", "position", "left"]), None, "there is nothing to replace");
+        std::fs::write(folder.join("shell.json"), "{}").unwrap();
+        assert_eq!(of(&["bar", "position", "left"]), Some(folder.clone()));
+        assert_eq!(of(&["dock", "autohide", "on"]), Some(folder));
+        assert_eq!((of(&["theme", "set", "nord"]), of(&[])), (None, None));
+        std::fs::remove_dir_all(&home).unwrap();
+    }
+
+    #[test]
+    fn a_mouse_is_no_battery_of_the_computer() {
+        let class = std::env::temp_dir().join(format!("makase-battery-{}", std::process::id()));
+        let supply = |name: &str, kind: &str, scope: &str| {
+            let at = class.join("power_supply").join(name);
+            std::fs::create_dir_all(&at).unwrap();
+            std::fs::write(at.join("type"), format!("{kind}\n")).unwrap();
+            if !scope.is_empty() {
+                std::fs::write(at.join("scope"), format!("{scope}\n")).unwrap();
+            }
+        };
+        assert!(battery_in(&class), "nothing there says what it has");
+        std::fs::create_dir_all(&class).unwrap();
+        assert!(!battery_in(&class));
+        supply("AC", "Mains", "");
+        supply("hidpp_battery_0", "Battery", "Device");
+        assert!(!battery_in(&class));
+        supply("BAT0", "Battery", "");
+        assert!(battery_in(&class));
+        std::fs::remove_dir_all(&class).unwrap();
     }
 
     #[test]

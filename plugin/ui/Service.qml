@@ -21,6 +21,18 @@ Item {
 
   Loader { id: kept; source: "Kept.qml" }
 
+  // A change of the font starts the shell again. The box was open then, and it
+  // comes back to say how that went.
+  Process {
+    command: [root.binary, "told"]
+    running: true
+    stdout: SplitParser {
+      onRead: function(line) {
+        if (root.shell && typeof root.shell.summon === "function") root.shell.summon(root.manifest && root.manifest.id || "io.github.itsthecsguy.makase", line)
+      }
+    }
+  }
+
   Process {
     id: setup
     command: [root.binary, "setup", "--auto", "--json"]

@@ -133,6 +133,10 @@ pub struct Entry {
     /// since the last change made after it.
     #[serde(skip)]
     pub failed: usize,
+    /// What would bring back the value it got, in a change that undo takes back by
+    /// its value. `None` when nobody noted it.
+    #[serde(skip)]
+    pub became: Option<Undo>,
 }
 
 impl Entry {
@@ -150,6 +154,7 @@ impl Entry {
             window: None,
             did: Vec::new(),
             failed: 0,
+            became: None,
         }
     }
 
@@ -177,6 +182,12 @@ enum Record {
     PartUndone {
         id: String,
         left: usize,
+    },
+    /// See `Entry::became`. It comes a moment after the change, when the box has
+    /// its answer. A release before 0.8.1 skips this record.
+    Became {
+        id: String,
+        undo: Undo,
     },
 }
 
@@ -213,6 +224,10 @@ fn given_up(entries: &[Entry]) -> Vec<Record> {
     entries.iter().map(|entry| Record::Undone { id: entry.id.clone() }).collect()
 }
 
+pub fn record_became(paths: &Paths, id: &str, undo: Undo) -> Result<(), String> {
+    append(paths, &[Record::Became { id: id.into(), undo }])
+}
+
 pub fn record_undone(paths: &Paths, id: &str) -> Result<(), String> {
     record_tried(paths, id, 0, &[])
 }
@@ -242,6 +257,7 @@ pub fn changes(paths: &Paths) -> Vec<Entry> {
                 applied.push(e);
             }
             Ok(Record::Undone { id }) => applied.retain(|e| e.id != id),
+            Ok(Record::Became { id, undo }) => applied.iter_mut().filter(|e| e.id == id).for_each(|e| e.became = Some(undo.clone())),
             Ok(Record::PartUndone { id, left }) => {
                 for entry in applied.iter_mut().filter(|e| e.id == id) {
                     let times = failed.entry(id.clone()).or_default();
@@ -374,6 +390,7 @@ mod tests {
             window: None,
             did: Vec::new(),
             failed: 0,
+            became: None,
         }
     }
 

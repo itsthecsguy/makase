@@ -53,6 +53,12 @@ pub fn back(text: &str) -> Option<&'static str> {
         "undo that",
         "undo it",
         "undo this",
+        "undo the last thing",
+        "undo this change",
+        "undo that change",
+        "revert this",
+        "revert this change",
+        "revert that change",
         "undo what you did",
         "undo what you just did",
         "undo what i just did",
@@ -87,6 +93,11 @@ pub fn back(text: &str) -> Option<&'static str> {
         "could you undo that",
     ];
     if UNDOES.contains(&line.as_str()) || regrets && ["go back", "put it back", "turn it back", "set it back", "undo"].contains(&line.as_str()) {
+        return Some(BACK);
+    }
+    // "Undo the font change" says which one, and there is only the last.
+    let one = ["undo", "revert"].iter().find_map(|verb| line.strip_prefix(verb)?.trim_start().strip_suffix(" change"));
+    if one.is_some_and(|what| what.split(' ').count() <= 3) {
         return Some(BACK);
     }
     let rest = ["put", "change", "set", "turn", "bring"]
@@ -1212,6 +1223,10 @@ mod tests {
             "oops wrong one, go back",
             "that's not what i wanted",
             "go back to how it was",
+            "undo the last thing",
+            "revert that change",
+            "undo the font change",
+            "undo the screen size change",
         ] {
             assert_eq!(back(text), Some(BACK), "{text}");
         }
@@ -1221,6 +1236,8 @@ mod tests {
             "bring back the bar",
             "how was it",
             "make it how i like it",
+            "undo border",
+            "undo the bar at the bottom and change the theme",
         ] {
             assert_eq!(back(text), None, "{text}");
         }

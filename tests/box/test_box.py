@@ -11,6 +11,7 @@ the binary's part, so nothing is ever applied.
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import time
@@ -37,7 +38,7 @@ def plain(value):
 
 
 class Box:
-    def __init__(self, folder, kept=False, loads=True):
+    def __init__(self, folder, kept=False, loads=True, opens=True, stubs=here / "stubs"):
         for name in ("Makase.qml", "Kept.qml", "Service.qml"):
             # The lines that need a compiled Quickshell type.
             qml = (here.parent.parent / "plugin/ui" / name).read_text()
@@ -49,7 +50,7 @@ class Box:
             qml = masked if loads else qml
             (Path(folder) / name).write_text(qml)
         self.view = QQuickView()
-        self.view.engine().addImportPath(str(here / "stubs"))
+        self.view.engine().addImportPath(str(stubs))
         self.view.setSource(QUrl.fromLocalFile(str(Path(folder) / "Makase.qml")))
         assert not self.view.errors(), [error.toString() for error in self.view.errors()]
         self.view.resize(800, 600)
@@ -67,11 +68,13 @@ class Box:
             self.kept = self.service.property("keptWindow")
             self.root.setProperty("service", self.service)
             QTest.qWait(1200)
-        self.call("open", "")
-        QTest.qWait(30)
+        if opens:
+            self.call("open", "")
+            QTest.qWait(30)
         found = [child for child in self.root.findChildren(QObject) if child.metaObject().indexOfProperty("runs") >= 0]
         self.session = next(p for p in found if "session" in plain(p.property("command")))
-        self.proc = next(p for p in found if p is not self.session)
+        self.news, self.unheard = (next(p for p in found if plain(p.property("command"))[1:] == ["told", word]) for word in ("--heard", "--drop"))
+        self.proc = next(p for p in found if p not in (self.session, self.news, self.unheard))
 
     def call(self, name, value):
         QMetaObject.invokeMethod(self.root, name, Q_ARG("QVariant", value))
@@ -2141,6 +2144,121 @@ class BoxTest(unittest.TestCase):
         self.assertEqual((self.box.proc.property("running"), shell.property("hidden")), (True, 0))
         self.box.leaves()
         self.assertEqual(shell.property("hidden"), 1)
+
+
+class ToldTest(unittest.TestCase):
+    """The change takes the box away, and the next one says how it ended."""
+
+    FONT = {"event": "applied", "summary": "Font", "done": "The font is Hack.", "undoable": True}
+
+    def made(self, **how):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        box = Box(folder.name, **how)
+        self.addCleanup(box.view.close)
+        return box
+
+    def test_a_box_that_was_loaded_anew_comes_back_with_the_news(self):
+        box = self.made(opens=False)
+        QTest.qWait(200)
+        self.assertEqual(plain(box.news.property("runs")), ["told --heard"])
+        self.assertFalse(box.root.property("opened"), "nothing ended, so nothing comes")
+        box.news.property("stdout").read.emit(json.dumps(self.FONT))
+        QTest.qWait(30)
+        self.assertTrue(box.root.property("opened"))
+        self.assertIn("The font is Hack.", box.root.property("headline"))
+        # Whoever types now may mean another window.
+        box.previews("lock it")
+        box.answer(once=True)
+        self.assertEqual((box.root.property("once"), box.root.property("cameBack")), (False, True))
+
+    def test_a_box_that_was_opened_asks_for_no_news(self):
+        box = self.made()
+        QTest.qWait(200)
+        self.assertFalse(plain(box.news.property("runs")))
+
+    def test_news_is_not_shown_over_words(self):
+        box = self.made(opens=False)
+        QTest.qWait(200)
+        box.call("open", "")
+        QTest.qWait(30)
+        box.type("lo")
+        box.news.property("stdout").read.emit(json.dumps(self.FONT))
+        self.assertNotIn("Hack", box.root.property("headline"))
+
+    def test_what_the_service_passes_on_is_shown(self):
+        box = self.made(opens=False)
+        for payload in ("{}", "", "no", json.dumps({"event": "proposal", "id": "x"})):
+            box.call("open", payload)
+            self.assertEqual(box.root.property("phase"), "input", payload)
+        box.call("open", json.dumps({"event": "error", "message": "that failed"}))
+        self.assertEqual((box.root.property("headline"), box.root.property("failed")), ("that failed", True))
+
+    def test_the_service_asks_as_the_shell_starts(self):
+        box = self.made(kept=True)
+        made = QQmlComponent(box.view.engine())
+        made.setData(b"import QtQuick; QtObject { property var got: []; function summon(id, line) { got = got.concat([id, line]) } }", QUrl())
+        shell = made.create()
+        box.service.setProperty("shell", shell)
+        runs = [child for child in box.service.findChildren(QObject) if child.metaObject().indexOfProperty("runs") >= 0]
+        told = next(child for child in runs if plain(child.property("command"))[1:] == ["told"])
+        self.assertTrue(told.property("running"))
+        told.property("stdout").read.emit("a line")
+        self.assertEqual(plain(shell.property("got")), ["io.github.itsthecsguy.makase", "a line"])
+
+    def test_who_closes_the_box_hears_no_more_of_it(self):
+        box = self.made()
+        box.key(Qt.Key.Key_Escape)
+        self.assertFalse(plain(box.unheard.property("runs")), "nothing ran")
+        box.call("open", "")
+        QTest.qWait(30)
+        box.previews("lock it")
+        box.answer()
+        QTest.qWait(READ)
+        box.enter()
+        box.key(Qt.Key.Key_Escape)
+        self.assertEqual((box.ran, plain(box.unheard.property("runs"))), (["apply ab12"], ["told --drop"]))
+
+    def test_an_undo_says_what_it_waits_for(self):
+        box = self.made()
+        box.previews("take a picture")
+        box.answer()
+        QTest.qWait(READ)
+        box.enter()
+        box.key(Qt.Key.Key_Escape)
+        box.call("open", "")
+        QTest.qWait(READ)
+        box.type("undo")
+        box.enter()
+        self.assertEqual(box.root.property("headline"), "Working it out")
+        QTest.qWait(1100)
+        self.assertEqual(box.root.property("headline"), '"take a picture" is not finished yet, and this waits for it.')
+        self.assertEqual(box.ran, ["apply ab12"])
+        box.finish(BoxTest.DONE)
+        self.assertEqual((box.ran, box.root.property("hint")), (["apply ab12", "undo"], ""))
+
+    def test_the_window_of_an_older_omarchy_is_kept_too(self):
+        """That one cannot make itself anew, and says in other words that it is ready."""
+        with tempfile.TemporaryDirectory() as folder:
+            stubs = Path(folder) / "stubs"
+            shutil.copytree(here / "stubs", stubs)
+            file = stubs / "qs/Ui/OverlayWindow.qml"
+            old = re.sub(r"  function remap\(\) \{.*?\n  \}\n", "", file.read_text(), flags=re.S).replace("strictReady", "contentReady")
+            assert "remap()" not in old and "contentReady" in old
+            file.write_text(old.replace("property bool remapping: false", "readonly property bool remapping: false"))
+            box = self.made(kept=True, stubs=stubs)
+            self.assertTrue(box.root.property("kept"))
+            box.key(Qt.Key.Key_Escape)
+            # It does not fit twice in a row, so it goes away and comes again.
+            shown = []
+            box.kept.shownChanged.connect(lambda: shown.append(box.kept.property("shown")))
+            box.kept.setProperty("contentReady", False)
+            for kept in (False, True):
+                box.call("open", "")
+                QTest.qWait(30)
+                self.assertEqual(box.root.property("kept"), kept)
+                box.key(Qt.Key.Key_Escape)
+            self.assertEqual(shown, [False, True])
 
 
 class KeptWindowTest(unittest.TestCase):
