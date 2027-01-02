@@ -814,12 +814,22 @@ fn read_with(phrases: &[Phrase], request: &str, here: &Here) -> Read {
         Read::One(reading) if does_what_is_forbidden(phrases, request, &reading, here) => Read::Out(guard::SAID_NOT_TO.into()),
         Read::One(_) if guard::is_taken_back(request) => Read::Out(guard::SAID_NOT_TO.into()),
         Read::One(_) if says_how_it_is(request) => Read::No,
+        Read::One(reading) if names_a_song(request, &reading) => Read::One(guessed(reading)),
         Read::No if forbids_it_ever(phrases, request, here) => Read::Out(guard::SAID_NOT_TO.into()),
         read => read,
     };
     phrase::keep(false);
     SEEN.set(None);
     read
+}
+
+/// "Put the music on that I played last friday" wants that music, and the plan only
+/// plays what is there.
+fn names_a_song(request: &str, reading: &Reading) -> bool {
+    const WHO: &[&str] = &["i", "we", "you", "he", "she", "they", "my", "was"];
+    let words: Vec<String> = request.split_whitespace().map(|word| phrase::plain(close_edge(open_edge(word)))).collect();
+    let says = |pair: &[String]| ["that", "which"].contains(&pair[0].as_str()) && WHO.contains(&pair[1].as_str());
+    reading.evidence != Evidence::Whole && reading.card.is_some_and(|card| card.id == "media.play") && words.windows(2).skip(1).any(says)
 }
 
 /// The desktop as it was when a request first asked. The parts of a request ask
@@ -2761,10 +2771,29 @@ fn look(request: &str, here: &Here) -> Read {
     if let Some(reading) = theme_named(&words, here) {
         return Read::One(reading);
     }
+    if let Some(stays) = until(&words, here) {
+        return wished_for(stays, here);
+    }
     let Some(said) = wish::read(&words).or_else(|| wish_behind_a_remark(&request)) else {
         return Read::No;
     };
     wished_for(said, here)
+}
+
+/// "Do not disturb until the meeting is over". Makase turns it on and cannot turn it
+/// off again, and these cards say so.
+fn until(words: &[&str], here: &Here) -> Option<&'static str> {
+    let at = words.iter().position(|word| ["until", "till", "til"].contains(word))?;
+    let (order, end) = (&words[..at], &words[at + 1..]);
+    if order.is_empty() || end.is_empty() || end.len() > 10 || end.iter().any(|word| ["and", "then", "not", "dont"].contains(word)) {
+        return None;
+    }
+    let Read::One(reading) = one(phrase::all(), &order.join(" "), here) else { return None };
+    match reading.card?.id {
+        "quiet.on" | "quiet.stays" => Some("quiet.stays"),
+        "awake.on" | "awake.stays" => Some("awake.stays"),
+        _ => None,
+    }
 }
 
 /// "Half of what it is now". It comes before the phrases, as "half the volume" is

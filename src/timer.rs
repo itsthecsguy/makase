@@ -111,7 +111,7 @@ fn call(typed: &[&str], said: &[String]) -> Option<usize> {
     // "The nurse comes at 3, tell me five minutes before".
     let is_ahead = |at: usize| {
         let long = matches!(said.get(at).map(String::as_str), Some("half" | "a" | "an")) || said.get(at).is_some_and(|word| number(word).is_some());
-        let unit = (at + 1..said.len().min(at + 4)).find(|at| is_unit(&said[*at]));
+        let unit = (at + 1..said.len().min(at + 5)).find(|at| is_unit(&said[*at]));
         long && unit.and_then(|unit| said.get(unit + 1)).is_some_and(|word| clock::AHEAD.contains(&word.as_str()))
     };
     let is_time = says_how_long(said) || said.iter().any(|word| word == "at") || (0..said.len()).any(is_ahead);

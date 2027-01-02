@@ -97,6 +97,8 @@ const REASONS: &[&str] = &[
     "the sun comes in",
     "with the sun in here",
     // What it should not come to. "Quieter but not silent" is quieter.
+    "but only a little",
+    "but only a bit",
     "but not silent",
     "but not muted",
     "but not off",
@@ -134,6 +136,10 @@ const TOGETHER: &[(&str, &str)] = &[
     ("rid of", "rid"),
     ("right now", "now"),
     ("sick of", "tired"),
+    ("cant stand", "no"),
+    ("cannot stand", "no"),
+    ("any longer", ""),
+    ("any more", ""),
     ("shut up", "silence"),
     ("all the way", "entirely"),
     ("as far as it goes", "entirely"),
@@ -332,7 +338,7 @@ const RULES: &[Rule] = &[
     rule("theme.light", &[&["dark"], &["theme"], &["off no without"]], &[]),
     rule("theme.dark", &[&["light bright"], &["theme"], &["off no without"]], &[]),
     rule("theme.any", &[&["theme themes skin look"], &[ANOTHER]], &[PLACES, ALL, "no up pick choose something out see show"]),
-    rule("theme.pick", &[&["colors colours"], &["others other another different new tired bored hate ugly awful"]], &["no show see pick choose look", ALL]),
+    rule("theme.pick", &[&["colors colours"], &["no others other another different new tired bored hate ugly awful"]], &["no show see pick choose look", ALL]),
     rule("theme.dark", &[&["light bright white"], &[THEME], &["burning burns hurts hurting hurt blinding blinds killing kills"]], &["eyes stop"]),
     rule("theme.any", &[&["surprise"], &["theme themes look"]], &["another new different"]),
     rule("wall.next", &[&["wallpaper wallpapers background backgrounds"], &[ANOTHER]], &["desktop picture image photo no up pick something behind windows"]),
@@ -397,7 +403,7 @@ const RULES: &[Rule] = &[
     rule("sound.down", &[&[SOUND, MUSIC], &["whisper"]], &["down"]),
     rule("sound.down", &[&[MUSIC], &["quiet quietly softly low"]], &["but"]),
     rule("sound.mute", &[&[NOISE], &["stop quiet silence shut kill end hush shush off mute"]], &["up making whatever going"]),
-    rule("panel.sound", &[&[HEARD], &[OUTS], &[ROUTE]], &["wrong still hear talking playing place monitor big usb external internal builtin"]),
+    rule("panel.sound", &[&[HEARD], &[OUTS], &[ROUTE]], &["wrong still hear talking play playing place monitor big usb external internal builtin"]),
     rule("panel.sound", &[&["sound audio"], &["wrong"]], &["place thing device speaker speakers out from coming comes going playing"]),
     rule("panel.sound", &[&["sound audio"], &["comes coming"], &["computer laptop monitor"]], &["still out wrong not back"]),
     rule("panel.sound", &[&["switch swap use change"], &[OUTS, "output"]], &["to not instead back other another big usb external internal builtin monitor sound audio"]),
@@ -725,7 +731,7 @@ fn said(words: &[&str]) -> Option<&'static str> {
 /// `words` are as for `read`. "Volume to half" is 50%, and a phrase reads it.
 pub fn measured(words: &[&str]) -> Option<&'static str> {
     const PARTS: &str = "half halve halves halved double doubled twice third quarter";
-    const MAY: &str = "down up cut reduce lower drop decrease bring raise increase volume by in of than what was currently present its level again back loud quiet bright dim dark should enough everything";
+    const MAY: &str = "down up cut reduce lower drop decrease bring raise increase volume by in of than what was currently present its level again back loud quiet bright dim dark should enough everything more less";
     const SOUNDS: &str = "sound volume audio music song speakers headphones loud louder quiet quieter";
     const LIGHTS: &str = "brightness screen display monitor bright brighter dim dimmer dark darker backlight";
     let part = words.iter().position(|word| has_word(PARTS, word))?;
@@ -745,6 +751,8 @@ pub fn measured(words: &[&str]) -> Option<&'static str> {
     let is_level = sound || has("brightness backlight bright brighter dim dimmer dark darker");
     let how = match words[part] {
         _ if !is_level => return None,
+        // "A bit more than half the volume" is near 50%.
+        "half" if pair("than", "half") => "50",
         // "Twice as loud as it should be" wants half of it.
         "twice" | "double" if has("should") => "half",
         "twice" if after != "as" && after != "the" => return None,
@@ -767,6 +775,7 @@ pub fn measured(words: &[&str]) -> Option<&'static str> {
         (true, "third") => "sound.set=third",
         (true, "quarter") => "sound.set=quarter",
         (true, "33") => "sound.set=33",
+        (true, "50") => "sound.set=50",
         (true, _) => "sound.set=25",
         (false, "half") => "light.set=half",
         (false, "double") => "light.set=double",
@@ -774,6 +783,7 @@ pub fn measured(words: &[&str]) -> Option<&'static str> {
         (false, "third") => "light.set=third",
         (false, "quarter") => "light.set=quarter",
         (false, "33") => "light.set=33",
+        (false, "50") => "light.set=50",
         (false, _) => "light.set=25",
     })
 }
@@ -792,13 +802,13 @@ fn in_the_sun(words: &[&str]) -> Option<&'static str> {
 /// "Everything on the screen looks yellow, make it normal again" and "the screen has
 /// a red glow, take it away". The night light does that.
 fn tinted(words: &[&str]) -> Option<&'static str> {
-    const TINTS: &str = "orange yellow yellowish red reddish amber";
-    const WHERE: &str = "screen display monitor everything colors colours";
+    const TINTS: &str = "orange yellow yellowish red reddish amber brown brownish";
+    const WHERE: &str = "screen display monitor picture everything colors colours";
     const SAYS: &str = "is its are looks look looking went gone turned has got";
-    const WHY: &str = "why all so back normal again tint glow tone shade filter away off remove rid out stop bring restore return turned went looking strange weird wrong suddenly and usual regular white take";
+    const WHY: &str = "why all so back normal again tint glow tone shade filter away off remove rid out stop bring restore return turned went looking strange weird wrong suddenly and usual regular white take no";
     let has = |list: &str| words.iter().any(|word| has_word(list, word));
     let known = |word: &&str| [TINTS, WHERE, SAYS, WHY, IDLE].iter().any(|list| has_word(list, word));
-    let wrong = has(SAYS) || has("normal away off remove rid stop");
+    let wrong = has(SAYS) || has("normal away off remove rid stop no");
     // "Make the screen orange" wants it, and so does "a theme that is red".
     let wants = words.windows(2).any(|pair| ["more", "want", "make"].contains(&pair[0]) && has_word(TINTS, pair[1])) || !has(SAYS) && has("turned");
     (has(TINTS) && has("screen display monitor") && wrong && !wants && words.iter().all(known)).then_some("night.off")
@@ -1190,6 +1200,10 @@ mod tests {
             ("my screen has a red glow take it away", "night.off"),
             ("everything on this screen looks yellow make it normal again", "night.off"),
             ("turn the orange thing off", "night.off"),
+            ("the picture on my screen is yellow", "night.off"),
+            ("no orange screen please", "night.off"),
+            ("i cant stand these colours any longer", "theme.pick"),
+            ("bigger text but only a little", "text.bigger"),
             ("i cant see a thing on this screen with the sun coming in", "light.up"),
             ("i am sitting outside and cant read the screen", "light.up"),
             ("its far too bright in here at this time of night", "light.down"),
@@ -1202,6 +1216,7 @@ mod tests {
             ("make the letters bigger in everything", "text.bigger"),
             ("sound should come out of the workshop speaker not the laptop", "panel.sound"),
             ("send the audio to the living room speaker", "panel.sound"),
+            ("play the sound out of the projector speakers", "panel.sound"),
             ("use my usb mic instead of the built in one", "panel.sound"),
             ("take a picture of just this bit of the screen", "shot.area"),
             ("i just want a picture of this one corner of the screen for a customer", "shot.area"),
@@ -1342,6 +1357,7 @@ mod tests {
             ("twice as loud please", "sound.set=double"),
             ("a quarter of the volume is enough", "sound.set=quarter"),
             ("the volume should be half of this", "sound.set=half"),
+            ("make it a bit more than half the volume", "sound.set=50"),
             ("volume to a third", "sound.set=33"),
             // 50%, which the phrases know.
             ("volume to half", "none"),

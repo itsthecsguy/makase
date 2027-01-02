@@ -351,6 +351,9 @@ mod tests {
         all_are(&[
             ("notifications off for an hour", "quiet.stays"),
             ("do not disturb until 5", "quiet.stays"),
+            ("turn on do not disturb until the meeting is over at 3", "quiet.stays"),
+            ("mute the notifications until i am done here", "quiet.stays"),
+            ("keep the screen on until the film ends", "awake.stays"),
             ("no popups for the next 20 minutes", "quiet.stays"),
             ("dnd on for 2 hours", "quiet.stays"),
             ("dnd on, pairing for the next hour", "quiet.stays"),
@@ -479,8 +482,11 @@ mod tests {
 
     #[test]
     fn what_was_missed_is_no_end_of_do_not_disturb() {
-        for request in ["show me the notifications I missed", "show my notifications", "zen mode"] {
+        for request in ["show my notifications", "zen mode"] {
             assert_eq!(planned(request), "No", "{request}");
+        }
+        for request in ["show me the notifications I missed", "did i miss any messages", "what was that message just now"] {
+            assert_eq!(planned(request), "Show the last notifications", "{request}");
         }
         assert_eq!(planned("show me my notifications again"), "Turn do not disturb off");
         // This one is for now, and the other one for later.

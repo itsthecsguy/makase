@@ -413,6 +413,8 @@ fn ahead(typed: &[&str], read: &[String]) -> Option<(u32, String)> {
     let from = at.checked_sub(2)?;
     let (from, minutes) = match (from.checked_sub(1).map_or("", word), word(from)) {
         ("half", "an" | "a") => (from - 1, 30),
+        // "A quarter of an hour".
+        ("of", "an") if from > 1 && word(from - 2) == "quarter" => (from - 2 - usize::from(from > 2 && word(from - 3) == "a"), 15),
         (_, "half") => (from, 30),
         (_, "a" | "an") => (from, unit),
         (_, count) => {
@@ -436,6 +438,42 @@ fn ahead(typed: &[&str], read: &[String]) -> Option<(u32, String)> {
 /// `request` with each time of day in it as minutes from `now`. A request that
 /// is not for a reminder, or that says "in 20 minutes" already, stays as it is.
 pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
+    let timed = timed(request, now);
+    text_behind(&timed).unwrap_or(timed)
+}
+
+/// "I have to leave in 20 minutes, remind me" and "remind me in 45 minutes, the glue
+/// is dry" as "remind me in 20 minutes that i have to leave". The model loses a text
+/// that stands anywhere else.
+fn text_behind(timed: &str) -> Option<String> {
+    const LEADS: &[&str] = &["can", "could", "would", "will", "you", "please", "pls", "so", "and", "then", "also", "just"];
+    const WHO: &[&str] = &["the", "my", "our", "i", "im", "ive", "we", "its", "it", "he", "she", "they"];
+    let typed: Vec<&str> = timed.split(' ').collect();
+    let read: Vec<String> = typed.iter().map(|word| close_edge(open_edge(word)).to_lowercase().replace('\'', "")).collect();
+    let word = |at: usize| read.get(at).map_or("", String::as_str);
+    let mut all = (0..typed.len()).filter(|at| word(*at) == "in" && word(at + 1).parse::<u32>().is_ok() && word(at + 2).starts_with("minute"));
+    let at = all.next().filter(|_| all.next().is_none())?;
+    let call = (0..typed.len()).find(|at| word(*at) == "remind" && word(at + 1) == "me")?;
+    let time = format!("remind me in {} minutes", word(at + 1));
+    if call + 2 == at && call == 0 && typed[at + 2].ends_with(',') {
+        let text = &typed[at + 3..];
+        return (text.len() > 2 && WHO.contains(&word(at + 3)) && !text.iter().any(|word| word.ends_with([',', '.', ';']))).then(|| format!("{time} that {}", text.join(" ")));
+    }
+    // What stands behind "remind me" is the text already.
+    let is_last = (call + 2..typed.len()).all(|at| ["please", "pls", "then", "thanks", "ok"].contains(&word(at)));
+    let comma = (at + 2..call).rev().find(|at| typed[*at].ends_with([',', '.', ';']))?;
+    if !is_last || !(comma + 1..call).all(|at| LEADS.contains(&word(at))) {
+        return None;
+    }
+    let text = if at > 0 { &typed[..at] } else { &typed[at + 3..=comma] };
+    let text = close_edge(&text.join(" ")).to_string();
+    // "The dentist is at 3" leaves the name of a thing.
+    let (link, text) = text.strip_suffix(" is").map_or(("that", text.as_str()), |thing| ("about", thing));
+    (text.contains(' ') && !text.contains([',', '.', ';'])).then(|| format!("{time} {link} {text}"))
+}
+
+/// The same with the words where they stand.
+fn timed(request: &str, now: (u32, u32)) -> String {
     const DAYS: &[&str] = &[
         "monday",
         "tuesday",
@@ -472,7 +510,7 @@ pub fn as_minutes(request: &str, now: (u32, u32)) -> String {
         return request.to_string();
     }
     if let Some((less, short)) = ahead(&typed, &read) {
-        let out = as_minutes(&short, now);
+        let out = timed(&short, now);
         let words: Vec<&str> = out.split(' ').collect();
         let at = (0..words.len().saturating_sub(2)).find(|at| words[*at] == "in" && words[at + 2].starts_with("minute"));
         // Without a time of day there is nothing to take it off.
@@ -802,10 +840,18 @@ mod tests {
         }
         // What is taken off for "ten minutes before".
         for (typed, minutes) in [
-            ("the dentist is at 5pm, remind me half an hour before", "the dentist is in 104 minutes, remind me"),
+            ("the dentist is at 5pm, remind me half an hour before", "remind me in 104 minutes about the dentist"),
+            ("my train goes at 5pm, remind me a quarter of an hour before", "remind me in 119 minutes that my train goes"),
             ("remind me 10 minutes before the train at 5pm", "remind me about the train in 124 minutes"),
-            ("i have to go at 5pm, remind me ten minutes early", "i have to go in 124 minutes, remind me"),
-            ("the film is at 5pm, remind me an hour before that", "the film is in 74 minutes, remind me"),
+            ("i have to go at 5pm, remind me ten minutes early", "remind me in 124 minutes that i have to go"),
+            ("the film is at 5pm, remind me an hour before that", "remind me in 74 minutes about the film"),
+            (
+                "i have to take my pills at 5pm and i always forget, can you remind me",
+                "remind me in 134 minutes that i have to take my pills",
+            ),
+            ("in 45 minutes the glue is dry, remind me please", "remind me in 45 minutes that the glue is dry"),
+            ("remind me in 45 minutes, the glue is dry by then", "remind me in 45 minutes that the glue is dry by then"),
+            ("remind me in 45 minutes, please", "remind me in 45 minutes, please"),
         ] {
             assert_eq!(as_minutes(typed, (14 * 60 + 46, 0)), minutes);
         }

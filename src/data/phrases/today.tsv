@@ -2095,6 +2095,8 @@ alerts.show	may	[did i miss|have i missed] anything (while i was away|overnight)
 alerts.show	may	[what|which] [notification|notifications|popup|popups|message|messages|alert|alerts] [did i miss|have i missed|did i get|did i have|came in|i missed|i got]
 alerts.show	may	(are there|do i have|is there) any [new|missed] [notification|notifications|popup|popups|message|messages|alert|alerts]
 alerts.show	may	[show me|let me see|i want to see|show|see|tell me] [what|which|the|all the|any] [notification|notifications|popup|popups|message|messages|alert|alerts] (that) [i missed|i've missed|i have missed|i got|came in|i did not see|i didn't see] (while i was away|overnight|today)
+alerts.show	may	did anything (pop up|come in|show up) while i was [away|out|gone]
+alerts.show	may	[show|show me|read|read me|let me see] the [last|latest|newest] [notification|notifications|message|messages|popup|popups|alert|alerts] [again|once more|one more time]
 quiet.on	may	(the|these|those|all these) <alerts> [are in my way|get in my way|are everywhere|are covering my work|cover my work|keep coming]
 quiet.on	may	[so many|too many] <alerts>
 quiet.on	say	<on> (the) focus
@@ -2136,9 +2138,11 @@ theme.pick	say	<atheme> [theme|color scheme] i can [read|see] (better|well|easil
 theme.dark	say	(i need|i want|give me|i'd like|put|use|set|make|switch to|with) (a|the|my) [dark|darker|black] background (please|everywhere|on everything|<atnight>)
 theme.dark	say	[put|set|turn|switch] <my> [theme|themes|colors|colours|look|desktop] [in|on|to|into] dark (mode|colors)
 theme.dark	may	[i want|i need|i'd like|make|put|turn|give me] [all|everything|it all|all of it] (in) dark
+theme.dark	may	[give me|i want|i need|use|pick|find] (something|one|another|a) (else|new|other|different) (for|as) (a|the|my) theme (something|maybe) [darker|dark|a dark one] (maybe|please|perhaps)
 theme.light	may	[i want|i need|i'd like|make|put|turn|give me] [all|everything|it all|all of it] (in) light
 theme.light	say	[put|set|turn|switch] <my> [theme|themes|colors|colours|look|desktop] [in|on|to|into] [light|white|bright] (mode|colors)
 theme.light	say	(i need|i want|give me|i'd like|put|use|set|make|switch to|with) (a|the|my) [light|lighter|white] background (please|everywhere|on everything)
+theme.light	may	[give me|i want|i need|use|pick|find] (something|one|another|a) (else|new|other|different) (for|as) (a|the|my) theme (something|maybe) [lighter|light|a light one] (maybe|please|perhaps)
 theme.set	may	(i'd like|put|put on|maybe|perhaps|how about|what about|try|give me|load|set|like|with) (the|me) {theme} (theme|then|please|maybe|again|instead|for a change|for today|for now)
 theme.set	may	(i want|give me|maybe) something [lighter|darker|light|dark|bright|brighter|calm|calmer|warm|warmer|different|new|else|nicer|softer] [maybe|perhaps|like|such as|for example|say|how about|what about|i think|try] {theme}
 theme.set	say	[put|load|set|give me|i'd like|i want|i need|maybe] (the) theme {theme}
