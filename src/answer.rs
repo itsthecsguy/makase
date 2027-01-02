@@ -611,7 +611,15 @@ fn refusal(text: &str, understood: &Understood, doubt: Option<&Doubt>) -> Option
     if says_nothing(actions) {
         return None;
     }
-    if doubt == Some(&Doubt::Not) && negated(text, actions) && cover::only_forbids(text) {
+    // "Do not turn off the bluetooth, my mouse needs it" came out as turning it off.
+    let ends_it = |action: &Action| match action {
+        Action::Cmd { argv } => argv.last().is_some_and(|last| ["off", "disable", "hidden", "close"].contains(&last.as_str())),
+        Action::Set { to, .. } => to == "off",
+        _ => false,
+    };
+    let says_off = || plain(text).iter().any(|word| ["off", "disable", "hide", "close"].contains(&word.as_str()));
+    let does_it = says_off() && actions.iter().any(ends_it);
+    if doubt == Some(&Doubt::Not) && (negated(text, actions) || does_it) && cover::only_forbids(text) {
         return Some(guard::SAID_NOT_TO.into());
     }
     // The list of packages is what the model falls back to for "add milk to my
@@ -1121,6 +1129,10 @@ mod tests {
             ("mute notifications except discord", "toggle notification silencing on", 1.0),
             ("lock the front door", "system lock", 0.99),
             ("hang up", "reminder 10 hang-up", 0.99),
+            ("do not turn off the bluetooth, my mouse needs it", "bluetooth power off", 0.99),
+            ("no need to lock it, i'm only grabbing water", "toggle idle stay-awake", 0.8),
+            ("rounded corners just on the laptop display", "hyprland corners rounded", 1.0),
+            ("turn up the contrast of this photo and save it", "capture screenshot fullscreen save", 0.8),
             ("turn off ads", "menu summon remove.package", 0.99),
             ("use the webcam mic", "menu summon trigger.capture.screenrecord.webcam", 0.99),
             ("hdmi sound please", "audio output volume mute-toggle", 0.99),

@@ -421,25 +421,30 @@ impl Words<'_> {
     /// The gaps of one screen or the wallpaper of one workspace.
     fn is_for_one_place(&self) -> Option<&'static str> {
         const SCREENS: &str = "screen monitor display tv";
-        const SIDES: &str = "left right other second external first third main primary secondary big small";
+        const SIDES: &str = "left right other second external first third main primary secondary";
+        // One big monitor may be the only screen there is.
+        const SIZES: &str = "big small";
         let only = self.has("only just");
         let looks = self.has(LOOKS) || only && self.has("text font letters bar dock");
         if !looks {
             return None;
         }
         // "Can the big monitor have square corners".
-        let has_own = |at: usize| is_one(self.at(at), SCREENS) && is_one(self.before(at), SIDES) && is_one(self.at(at + 1), "have has get gets needs need");
+        let has_own = |at: usize| {
+            is_one(self.at(at), SCREENS) && (is_one(self.before(at), SIDES) || is_one(self.before(at), SIZES)) && is_one(self.at(at + 1), "have has get gets needs need")
+        };
         if (1..self.all.len()).any(has_own) {
             return Some(ONE_SCREEN);
         }
         for at in (0..self.all.len()).filter(|at| is_one(self.at(*at), "on in for")) {
-            let end =
-                (at + 1..self.all.len()).find(|other| !is_one(self.at(*other), "the my this that a one only just each every laptop internal") && !is_one(self.at(*other), SIDES));
+            let end = (at + 1..self.all.len()).find(|other| {
+                !is_one(self.at(*other), "the my this that a one only just each every laptop internal") && !is_one(self.at(*other), SIDES) && !is_one(self.at(*other), SIZES)
+            });
             let (Some(end), says) = (end, |list: &str| (at + 1..end.unwrap_or(at)).any(|at| is_one(self.at(at), list))) else {
                 continue;
             };
             let each = self.has("different other another own") && says("each every");
-            if is_one(self.at(end), SCREENS) && !is_one(self.at(end + 1), "off") && (only || says(SIDES) || says("one") || each) {
+            if is_one(self.at(end), SCREENS) && !is_one(self.at(end + 1), "off") && (only || says(SIDES) || says("one") || each || self.at(end) == "tv") {
                 return Some(ONE_SCREEN);
             }
             let numbered = self.at(end + 1).starts_with(|c: char| c.is_ascii_digit());
@@ -455,17 +460,18 @@ impl Words<'_> {
         const SCREENS: &str = "screen monitor display";
         let object = |list: &str| self.verbs(list).next().map(|verb| self.object(verb).map(|at| self.at(at)).collect::<Vec<_>>());
         let ends = |list: &str, things: &str| object(list).is_some_and(|object| object.last().is_some_and(|last| is_one(last, things)));
+        let names = |list: &str, things: &str| object(list).is_some_and(|object| object.iter().any(|word| is_one(word, things)));
         let near = |ways: &str, things: &str| (1..self.all.len()).any(|at| is_one(self.at(at), things) && is_one(self.before(at), ways));
         if ends("lock", "keyboard dock bar volume brightness file folder app bathroom theme wallpaper") {
             return Some(LOCKS);
         }
-        if ends("swap put move place arrange", SCREENS)
+        if names("swap put move place arrange", SCREENS)
             && (self.has("left right above below beside order") || ends("swap", SCREENS))
             && !self.has("bar dock window brightness sleep")
         {
             return Some(ARRANGES);
         }
-        if ends("swap rename name delete remove merge", "workspace") {
+        if names("swap rename name delete remove merge", "workspace") {
             return Some(WORKSPACES);
         }
         if ends("disable", "keyboard") || ends("turn switch", "keyboard") && self.has("off") && !self.has("light backlight lights glow") {
@@ -477,7 +483,7 @@ impl Words<'_> {
     /// Work on what a picture or a document shows, and not on its window.
     fn edits(&self) -> bool {
         const VERBS: &str = "make turn change set put add remove crop blur adjust increase decrease raise lower sharpen brighten darken edit fix rotate flip insert replace format align sort merge \
-             split invert highlight trim cut bump reduce take colour color";
+             split invert highlight trim cut bump reduce take give straighten colour color";
         const PICTURES: &str = "photo picture image photograph selfie";
         const PAPERS: &str =
             "slide slideshow presentation spreadsheet excel sheet table document doc pdf email mail letter essay article paragraph sentence heading cell footnote video clip";
@@ -921,6 +927,10 @@ pub fn wants_nothing(request: &str) -> bool {
         &["not", "necessary", "to"],
         &["dont", "bother", "to"],
         &["dont", "bother"],
+        &["dont", "touch"],
+        &["dont", "change"],
+        &["do", "not", "touch"],
+        &["do", "not", "change"],
     ];
     let said = Said::new(request);
     let words = Words {
@@ -1205,6 +1215,7 @@ mod tests {
                 "another wallpaper on my second screen",
                 "set a different theme for each monitor",
                 "hide the bar only on the tv",
+                "i want a different wallpaper on the tv",
                 "can the big monitor have square corners",
             ],
         );
@@ -1223,6 +1234,7 @@ mod tests {
         );
         for request in [
             "gaps off on all monitors",
+            "the gaps on my big monitor look silly, remove them",
             "move this window to the left monitor",
             "turn off the gaps on my laptop screen",
             "put the wallpaper on every screen",
@@ -1307,6 +1319,8 @@ mod tests {
             "no need to restart",
             "you dont have to turn off the wifi, its fine",
             "don't bother closing the window",
+            "dont touch my windows",
+            "do not change the wallpaper, my wife likes it",
             "leave the brightness as it is",
             "leave my wallpaper alone please",
             "keep the font like it is now",
@@ -1330,8 +1344,15 @@ mod tests {
     #[test]
     fn what_stays_as_it_is_on_this_computer_is_seen() {
         all_say(LOCKS, &["lock the dock", "lock the keyboard so the kid can play"]);
-        all_say(ARRANGES, &["swap the two screens", "put my second monitor on the left of the laptop"]);
-        all_say(WORKSPACES, &["delete this workspace", "rename workspace"]);
+        all_say(
+            ARRANGES,
+            &[
+                "swap the two screens",
+                "put the external screen above the laptop",
+                "put my second monitor on the left of the laptop",
+            ],
+        );
+        all_say(WORKSPACES, &["delete this workspace", "remove workspace 3"]);
         all_say(KEYBOARD, &["turn off the keyboard", "disable the internal keyboard"]);
         all_say(ONE_SIDE, &["play sound on the left ear only", "no sound from the left speaker"]);
         all_say(LATER, &["shut down at 11", "lock the screen at eight"]);
@@ -1342,6 +1363,7 @@ mod tests {
             "lock the scren please",
             "move this window to the left screen",
             "move everything to the other screen",
+            "put this on the other screen",
             "put the bar on the left",
             "move the dock to the right of the screen",
             "turn off the keyboard light",
