@@ -6284,7 +6284,7 @@ fn part_of(phrases: &[Phrase], part: &str, before: &[String], here: &Here) -> Op
         .find(|word| ENDS.contains(&phrase::plain(word).as_str()))
         .filter(|_| !starts_an_order(&words[0]));
     if let Some(verb) = ends {
-        let full = [&[verb.clone()], &words[..]].concat();
+        let full = [std::slice::from_ref(verb), &words[..]].concat();
         match one(phrases, &full.join(" "), here) {
             Read::One(reading) if reading.card.is_some_and(|card| ["close.app", "app.min"].contains(&card.id)) => return Some((reading, full)),
             _ => {}

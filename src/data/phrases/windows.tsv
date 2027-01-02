@@ -1466,7 +1466,6 @@ ws.next	may	[move|go|jump|switch|hop] one <workspace> [over|up|further|along]
 window.close	may	[close|quit|exit|remove] [whatever this is|this thing here|what i'm in|what i am in]
 window.close	may	remove <window>
 window.swap	may	<move> [<w>|<it>] (over) <to> the other [side|half] (of the <screen>)
-window.swap	may	[switch|swap|trade|exchange|change] [these|these two|both|the two|my two] windows (please)
 window.beside	may	(can i|could i|let me|i want to|i'd like to|i need to|i want|i need) (have|see|get|show|show me|look at|work with) [two|2] [windows|apps|programs|things] [at once|at the same time|together|next to each other|side by side]
 window.left	may	[<w>|<it>] [should be|should go|goes|belongs|has to be|has to go|needs to be|must be] [on|to] the left (side|half)
 window.right	may	[<w>|<it>] [should be|should go|goes|belongs|has to be|has to go|needs to be|must be] [on|to] the right (side|half)
@@ -1491,3 +1490,25 @@ window.swap	may	[turn|swap|switch] [them|these|these two] [around|round|the othe
 window.beside	may	split (it|this|the screen|the windows) [down the middle|in the middle|into two columns|in two columns]
 window.beside	may	[two|2] columns (please)
 window.smaller	may	<window> is [huge|enormous|massive|giant|gigantic]
+window.list	may	(can you|could you) [show me|tell me] [what|which] [windows|programs|apps] are [on|open|running]
+window.list	may	what have i left (open|running)
+window.list	may	(all) my windows [went away|are missing|went missing]
+window.beside	may	[show|show me|let me see] [both|the two|these two] windows
+window.beside	may	tile everything (again|please)
+window.full	may	(i want|make) [<it>|<window>] full (please)
+window.max	may	(the) whole screen
+window.max	may	make <w> fill everything
+window.max	may	[i want|i need|can i have|can i get] [<it>|<window>] as big as the <screen>
+window.right	may	(the) right [side|half] for [<it>|<window>]
+window.left	may	(the) left [side|half] for [<it>|<window>]
+window.center	may	let [<it>|<window>] float in the [middle|center|centre]
+window.last	may	(go to|show me|bring up|bring forward|bring back) the window behind [<it>|<window>]
+window.last	may	(go back to|bring back|show me) the last [thing|window|one] i [looked at|used|was in|had open|was using]
+window.last	may	(go back to|bring back|show me) the [thing|one] i had open (before|just now|a moment ago)
+window.stacked	may	[stacked|stack them|stack the windows]
+focus.app	may	get <my> {app} <win> back (up|again)
+focus.app	may	[where is|where's|find|show me|go to] the window with my {app} (in it|on it)
+app.here	may	[put|have|place] [<it>|<window>] next to <my> {app} <win>
+screen.apart	may	[stop|quit] [showing|sharing|mirroring|putting] (my|the|this) [screen|laptop|laptop screen|picture] on <beamers>
+screen.mirror	may	(the) same [picture|image|screen|thing] on <beamers>
+window.close	may	get <w> [away|gone] for good
