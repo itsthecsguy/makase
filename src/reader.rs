@@ -4188,6 +4188,16 @@ fn mixed_with(phrases: &[Phrase], request: &str, here: &Here) -> Option<Vec<Piec
     let mut before: Vec<String> = Vec::new();
     for (at, (part, words)) in parts.iter().zip(&said).enumerate() {
         let is_last = at + 1 == parts.len();
+        // "Mute everything until then" has an end, and no card can wait for it here. A
+        // "then" at the end may be gone by now.
+        let ends = words
+            .iter()
+            .rposition(|word| word != "then")
+            .is_some_and(|last| last > 0 && ["until", "till", "til"].contains(&words[last].as_str()));
+        if ends {
+            pieces.push(Piece::Left(part.clone()));
+            continue;
+        }
         // What only may be an order is left to the model. "Wifi" alone opens the
         // panel, and in "wifi and blur off" nobody asks for that.
         let card =
@@ -5869,6 +5879,10 @@ open.search	may	look for {text}
             ("flip the test switch and tell me the test word", "[test.flip] + (tell me the test word)"),
             ("turn the test switch and set the gaps to 12", "(turn the test switch) + set the gaps to 12"),
             ("do not disturb for a while and set the gaps to 12", "(do not disturb for a while) + set the gaps to 12"),
+            (
+                "set the gaps to 12 and flip the test switch until then",
+                "set the gaps to 12 + (flip the test switch until then)",
+            ),
         ] {
             assert_eq!(pieces(request).as_deref(), Some(wanted), "{request}");
         }

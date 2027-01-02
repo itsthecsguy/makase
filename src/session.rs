@@ -2244,7 +2244,7 @@ mod tests {
             typing: Some(Pace::new().key(Instant::now(), text.len())),
             ..asks_for(1, text, 0)
         };
-        let mut say = |desk: &mut Desk, asked: &Asked| {
+        let say = |desk: &mut Desk, asked: &Asked| {
             desk.mind = Mind::Gone;
             desk.without_model(asked, &mut |_| Behind::Nothing).unwrap().map(|(event, ..)| event).unwrap_or_default()
         };

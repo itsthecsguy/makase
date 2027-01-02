@@ -201,7 +201,19 @@ pub enum Completed {
 /// for a request that is no answer to the question.
 pub fn goes_on(request: &str, open: Option<&Open>, here: &Here) -> Option<Read> {
     let open = open.filter(|open| behind(request, open).is_none())?;
-    answered(request, open, here).or_else(|| is_vague(request, open).then(|| Read::Needs(open.clone())))
+    answered(request, open, here)
+        .or_else(|| is_vague(request, open).then(|| Read::Needs(open.clone())))
+        .or_else(|| would_open(request, open, here).then(|| Read::Out("Makase found no app by that name to close.".into())))
+}
+
+/// True for "the terminal" after "close an app". Alone it opens one, which is the
+/// opposite of what was asked for.
+fn would_open(request: &str, open: &Open, here: &Here) -> bool {
+    let words = reader::words_of(request);
+    let is_opening = |reading: &Reading| reading.card.is_some_and(|card| card.id.starts_with("open."));
+    open.card.id == "close.app"
+        && words.first().is_some_and(|word| !reader::starts_an_order(word))
+        && matches!(reader::read(request, here), Read::One(reading) if is_opening(&reading))
 }
 
 /// True for an answer that does not say enough, such as "until lunch" and "the other
@@ -804,6 +816,21 @@ mod tests {
             empty: 0,
             said: "do it".into(),
         }
+    }
+
+    #[test]
+    fn an_app_that_is_not_found_is_not_opened() {
+        let kit = Kit::new();
+        let open = unnamed("close an app").unwrap();
+        let says = |answer: &str| match goes_on(answer, Some(&open), &kit.here()) {
+            Some(Read::One(reading)) => reading.title,
+            Some(Read::Out(why)) => why,
+            other => format!("{other:?}"),
+        };
+        assert_eq!(says("firefox"), "Close Firefox");
+        assert_eq!(says("terminal please"), "Makase found no app by that name to close.");
+        assert_eq!(says("open the terminal"), "None");
+        assert_eq!(says("mute"), "None");
     }
 
     #[test]
