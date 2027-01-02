@@ -116,6 +116,8 @@ mod tests {
             // By that much, and not to it.
             ("volume down 10", "none"),
             ("volume up 20", "none"),
+            ("turn the volume up by half", "none"),
+            ("volume at about half", "sound.set 50"),
             // It asks how things are.
             ("can they hear me", "none"),
             ("they can hear me", "none"),
