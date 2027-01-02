@@ -1427,3 +1427,15 @@ window.titled	may	[bring|get] up [the|my|that] [window|app] <having> {text}
 window.bigger	may	make <w> [big enough to read|big so i can read it|big so i can see it]
 # The night light, and no window that fills the screen.
 night.off	may	(the|my|this) <screen> [is|looks|went|turned|has gone|has turned] (all|so|too|very|really|a bit|completely) [orange|yellow|red|amber|brown|reddish|yellowish] (again|now) (and) [put|get|make|turn|bring|set|change] (it|the colours|the colors) (back) (to) normal (again)
+window.min	may	<window> is in [the|my] way
+window.min	may	[take away|take off|remove from my sight] <window>
+window.taller	may	[make|get|have|let] <w> (be) (<bit>|very|really|so) [tall|high]
+window.wider	may	[make|get|have|let] <w> (be) (<bit>|very|really|so) wide
+window.max	may	[make|let|have] <w> [fill|cover|take|use] (up) (everything|all|the whole screen|the screen|all of the screen|all the space) but [keep|leave|show|not cover|don't cover] the bar
+window.max	may	[make|let|have] <w> [fill|cover|take|use] (up) [everything|all the space|all of it]
+window.bigger	may	[put|make|show] (me) <w> [in big|big|large]
+window.to_screen	may	[get|bring|take] <w> back from <my> [<other>|<certain>|<named>]
+screen.next	may	[give|show] me [the|my] [<other>|<certain>]
+focus.app	may	[go|take me|bring me|switch] (to) where (the|my) {app} is
+focus.app	may	put <my> {app} [on|on to|onto] [the|my] screen
+close.app	say	[close|quit] [the|my] [window|windows|program|app] of (the|my) {app}

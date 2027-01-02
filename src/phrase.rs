@@ -715,6 +715,15 @@ pub fn keep(is_on: bool) {
     KEPT.set(is_on.then(Kept::default));
 }
 
+/// Reads something for another desktop in the middle of a request. What fills a slot
+/// there stays out of the request.
+pub fn apart<T>(read: impl FnOnce() -> T) -> T {
+    let before = KEPT.replace(Some(Kept::default()));
+    let read = read();
+    KEPT.set(before);
+    read
+}
+
 fn near(typed: &str) -> Rc<[&'static str]> {
     if let Some(known) = KEPT.with_borrow(|kept| kept.as_ref()?.near.get(typed).cloned()) {
         return known;

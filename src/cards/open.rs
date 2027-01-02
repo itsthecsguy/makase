@@ -81,6 +81,17 @@ pub const CARDS: &[Card] = &[
         TEXT,
         opens("open.videos", "Search YouTube for {text}", "Searched YouTube for {text}.", &["search", "site"]),
     )),
+    // Omarchy's own list, where the user picks it. A close is not meant.
+    with(
+        APP,
+        Card {
+            how: How::Cmd("menu summon remove.package"),
+            effect: Effect::Loses,
+            at_most: Enter::Twice,
+            leaves: Leaves::First,
+            ..opens("app.remove", "Open the menu to remove {app}", "Opened the menu to remove an app.", &["app"])
+        },
+    ),
     with(
         APP,
         Card {

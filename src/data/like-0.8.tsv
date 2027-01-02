@@ -560,3 +560,27 @@ gaps.less	gaps minus 5
 gaps.less	tighten the gaps by 10
 gaps.less	gaps down 4
 gaps.less	5 px less gap
+app.remove	uninstall spotify
+app.remove	take this program off my computer
+app.remove	i never use libreoffice, throw it out
+app.remove	delete an app i do not need
+app.remove	get rid of a program for good
+app.remove	remove discord from this laptop
+app.remove	deinstall signal
+app.remove	free some space by removing an app
+laptop.off	turn off the laptop screen
+laptop.off	only use the external monitor
+laptop.off	the lid is open but i only want the big screen
+laptop.off	laptop panel off
+laptop.off	make the built-in display go dark
+laptop.off	work on the big screen alone
+laptop.off	disable the internal screen
+laptop.off	no picture on the laptop itself
+laptop.on	turn the laptop screen back on
+laptop.on	the built-in display should show something again
+laptop.on	laptop panel on
+laptop.on	enable the internal screen
+laptop.on	use the screen of the laptop again
+laptop.on	the laptop itself stays black, light it up
+laptop.on	get the picture back on the laptop
+laptop.on	both screens please, the laptop one too

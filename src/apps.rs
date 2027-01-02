@@ -1823,6 +1823,8 @@ pub fn is_kept(words: &[&str]) -> bool {
         "slides",
         "powerpoint",
         "spreadsheet",
+        "spreadsheets",
+        "presentations",
         "cv",
         "resume",
         "contract",
@@ -1848,6 +1850,9 @@ pub fn is_kept(words: &[&str]) -> bool {
         "papers",
         "recordings",
         "certificate",
+        "photos",
+        "pictures",
+        "videos",
     ];
     const MADE: &[&str] = &[
         "saved",
@@ -1928,6 +1933,14 @@ pub fn is_kept(words: &[&str]) -> bool {
         ["all", "of", ref rest @ ..] | ["all", ref rest @ ..] => rest,
         _ => &small[..],
     };
+    // "Report.pdf" says what it is by itself.
+    const ENDS: &[&str] = &[
+        ".pdf", ".doc", ".docx", ".odt", ".xls", ".xlsx", ".ods", ".csv", ".ppt", ".pptx", ".txt", ".md", ".zip", ".png", ".jpg", ".jpeg", ".mp3", ".wav", ".mp4", ".mkv",
+    ];
+    let is_file = |word: &str| ENDS.iter().any(|end| word.len() > end.len() && word.ends_with(end));
+    if matches!(small, [file] | ["the" | "my" | "that", file] | ["the" | "my" | "that", "file", file] if is_file(file)) {
+        return true;
+    }
     let [whose, rest @ ..] = small else { return false };
     if rest.is_empty() || words.len() > LONGEST_FILE || small.iter().any(|word| DEEDS.contains(word)) {
         return false;

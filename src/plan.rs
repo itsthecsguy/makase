@@ -489,7 +489,10 @@ fn step(action: &Action, catalog: &Catalog, sys: &dyn System, paths: &Paths, bin
                     says: says.clone(),
                 })
                 .collect();
-            let summary = cards::fill(deed.card.title, deed.card, &values);
+            let (summary, done) = planned
+                .named
+                .clone()
+                .unwrap_or_else(|| (cards::fill(deed.card.title, deed.card, &values), cards::fill(deed.card.done, deed.card, &values)));
             let effect = planned.effect.map_or(deed.card.effect, |here| deed.card.effect.worse(here));
             let action = Action::Do {
                 card: card.clone(),
@@ -497,7 +500,7 @@ fn step(action: &Action, catalog: &Catalog, sys: &dyn System, paths: &Paths, bin
                 on: planned.on.clone(),
             };
             Ok(Step {
-                done: Some(cards::fill(deed.card.done, deed.card, &values)),
+                done: Some(done),
                 ..own_step(planned, summary, effect, action)
             })
         }

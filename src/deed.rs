@@ -30,6 +30,9 @@ pub struct Planned {
     pub effect: Option<Effect>,
     /// The Enter it gets at best here. The one of the card counts too.
     pub at_most: Option<Enter>,
+    /// What the plan and what came of it are called, where the card's own words do
+    /// not say what it is for.
+    pub named: Option<(String, String)>,
 }
 
 /// What came of it.
@@ -225,6 +228,7 @@ switch\tlist\t[the|my|this] test switch
             already: flipped.then(|| "The test switch is flipped already.".into()),
             effect: None,
             at_most: None,
+            named: None,
         })
     }
 

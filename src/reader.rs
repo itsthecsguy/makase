@@ -17,12 +17,15 @@ use crate::hypr;
 use crate::level;
 use crate::lists::{self, Sources};
 use crate::look;
+use crate::monitors;
 use crate::opening;
 use crate::pair;
 use crate::phrase::{self, Fit, Fits, Kind, Phrase, Said};
 use crate::plan::MOST;
 use crate::remind;
 use crate::request;
+use crate::routes;
+use crate::screen;
 use crate::slot;
 use crate::sums;
 use crate::system::{Paths, System, Told};
@@ -882,6 +885,16 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
         "media.prev" if words.windows(3).any(|three| three[0] == "i" && three[1] == "was" && ["in", "on", "at"].contains(&three[2])) => {
             part_read(phrases, "go back to the window i was in", here).map_or(Read::No, |back| Read::One(guessed(back)))
         }
+        // Chrome and Steam have an entry of their own in the menu.
+        "app.remove" => match reading.values.first().and_then(|app| own_removal(&app.says)) {
+            Some(route) => Read::One(Reading {
+                actions: vec![Action::Cmd {
+                    argv: ["menu", "summon", route].map(String::from).to_vec(),
+                }],
+                ..reading
+            }),
+            None => Read::One(reading),
+        },
         // "The white balance is wrong" is no theme.
         "theme.set" if reading.values.first().is_some_and(|theme| names_something_else(&words, &theme.id)) => Read::No,
         "media.play" if says_which_music(&words) => Read::Out(WHICH_MUSIC.into()),
@@ -918,6 +931,18 @@ fn held_to_what_it_says(phrases: &[Phrase], request: &str, reading: Reading, her
         },
         _ => Read::One(reading),
     }
+}
+
+/// The entry of Omarchy's menu that removes this app, such as Remove > Gaming > Steam.
+fn own_removal(app: &str) -> Option<&'static str> {
+    let words = |name: &str| -> Vec<String> { name.to_lowercase().split_whitespace().filter(|word| *word != "desktop").map(String::from).collect() };
+    let app = words(app);
+    let fits = |label: &str| label.split(" > ").nth(2).is_some_and(|name| words(name).iter().all(|word| app.contains(word)));
+    let all = routes::ROUTES
+        .iter()
+        .filter(|(id, label, _)| id.starts_with("remove.") && !id.contains(".development.") && fits(label));
+    // "Brave Origin" fits Brave as well.
+    all.max_by_key(|(_, label, _)| label.len()).map(|(id, ..)| *id)
 }
 
 /// "On the big screen" and "in a new window" say where, and name no video.
@@ -1285,6 +1310,16 @@ fn does_what_is_forbidden(phrases: &[Phrase], request: &str, reading: &Reading, 
 
 fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
     let request = called(request);
+    let request = with_its_number(&request).or_else(|| with_dots(&request)).unwrap_or(request);
+    if let Some(read) = on_another_screen(phrases, &request, here) {
+        return read;
+    }
+    // "Set the second monitor to 1080p, the text is tiny".
+    if let [order, why] = &parts(&request)[..] {
+        if let Some(Read::One(reading)) = on_another_screen(phrases, order, here).filter(|_| may_be_left_out(why)) {
+            return Read::One(guessed(reading));
+        }
+    }
     if let Some(reading) = side_by_side(phrases, &beside_it(&request).unwrap_or_else(|| request.clone()), here) {
         return Read::One(reading);
     }
@@ -1409,6 +1444,100 @@ fn read_in_turn(phrases: &[Phrase], request: &str, here: &Here) -> Read {
             needs => needs,
         },
         read => read,
+    }
+}
+
+/// "Move this to the other workspace, number 3" with the number in its place.
+fn with_its_number(request: &str) -> Option<String> {
+    const PLACES: &[&str] = &["workspace", "desktop", "desk"];
+    const SMALL: &[&str] = &["the", "number", "nr", "no", "one", "workspace", "desktop", "desk", "please", "pls"];
+    const COUNTED: &[&str] = &["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
+    const NUMBERS: &[&str] = &["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+    let (order, which) = request.split_once(',').filter(|(_, which)| !which.contains(','))?;
+    let words: Vec<String> = which.split_whitespace().map(|word| close_edge(open_edge(word)).to_lowercase()).collect();
+    let number = |word: &String| {
+        let place = |list: &[&str]| list.iter().position(|one| one == word).map(|at| at + 1);
+        word.parse().ok().filter(|n| (1..=10).contains(n)).or_else(|| place(COUNTED)).or_else(|| place(NUMBERS))
+    };
+    let (found, rest): (Vec<&String>, Vec<&String>) = words.iter().partition(|word| number(word).is_some() && (words.len() == 1 || *word != "one"));
+    let ([n], true) = (&found[..], rest.iter().all(|word| SMALL.contains(&word.as_str()))) else {
+        return None;
+    };
+    let mut order: Vec<&str> = order.split(' ').collect();
+    let place = order.pop().filter(|place| PLACES.contains(&place.to_lowercase().as_str()))?;
+    order.pop().filter(|which| ["other", "another", "different"].contains(&which.to_lowercase().as_str()))?;
+    if order.last().is_some_and(|word| ["the", "a", "my"].contains(word)) {
+        order.pop();
+    }
+    Some(format!("{} {place} {}", order.join(" "), number(n)?))
+}
+
+/// "Reddit dot com" as it is typed.
+fn with_dots(request: &str) -> Option<String> {
+    const ENDS: &[&str] = &["com", "org", "net", "io", "dev", "de", "co", "app", "tv", "edu", "gov"];
+    let words: Vec<&str> = request.split(' ').collect();
+    let at = (1..words.len().saturating_sub(1)).find(|at| words[*at].eq_ignore_ascii_case("dot") && ENDS.contains(&close_edge(words[at + 1]).to_lowercase().as_str()))?;
+    let address = format!("{}.{}", words[at - 1], words[at + 1]);
+    Some([&words[..at - 1], &[address.as_str()], &words[at + 2..]].concat().join(" "))
+}
+
+/// "Set the external monitor to 1080p" and "60 hz on the old one": the words are read
+/// as if that screen were in use, and the plan names it.
+fn on_another_screen(phrases: &[Phrase], request: &str, here: &Here) -> Option<Read> {
+    let words: Vec<String> = words_of(request).iter().map(|word| close_edge(open_edge(word)).to_lowercase()).collect();
+    let (rest, which) = monitors::elsewhere(&words.iter().map(String::as_str).collect::<Vec<_>>(), here.sys)?;
+    let is_for_one = |card: Option<&'static cards::Card>| card.is_some_and(|card| ["screen.size", "screen.rate", "screen.turn"].contains(&card.id));
+    let name = match &which {
+        monitors::Which::Is(name) => name.as_str(),
+        _ => "",
+    };
+    let sys = monitors::From { sys: here.sys, name };
+    let there = match &which {
+        monitors::Which::Is(_) => Here { sys: &sys, ..*here },
+        _ => *here,
+    };
+    // What was read so far is about the screen in use.
+    let before = SEEN.replace(Some(HashMap::new()));
+    let some = |read: Read| match read {
+        Read::No => None,
+        Read::One(reading) if is_value_panel(&reading) => None,
+        read => Some(read),
+    };
+    let read = phrase::apart(|| {
+        some(one(phrases, &rest, &there))
+            .or_else(|| some(one(phrases, &with_hz_apart(&rest)?, &there)))
+            .or_else(|| some(valued(phrases, &rest, &there)?))
+            .unwrap_or(Read::No)
+    });
+    SEEN.set(before);
+    let is_one = match &read {
+        Read::One(reading) => is_for_one(reading.card),
+        Read::Which(all) => all.iter().all(|reading| is_for_one(reading.card)),
+        Read::Out(why) => why.starts_with("This screen can do ") || why.contains("this screen can do "),
+        Read::Needs(open) => is_for_one(Some(open.card)),
+        Read::No => false,
+    };
+    if !is_one {
+        return None;
+    }
+    let renamed = |reading: Reading| {
+        let card = reading.card?;
+        let values = reading.values.iter().map(|value| cards::Value {
+            id: screen::for_screen(name, &value.id),
+            says: value.says.clone(),
+        });
+        let (title, done) = screen::named_for(card.id, name, &reading.values.first()?.says);
+        let reading = cards::act(card, values.collect(), reading.evidence, here).ok()?;
+        Some(Reading { title, done, ..reading })
+    };
+    match (&which, read) {
+        (monitors::Which::Says(why), _) => Some(Read::Out(why.clone())),
+        (monitors::Which::InUse, read) => Some(read),
+        (_, Read::One(reading)) => renamed(reading).map(Read::One),
+        (_, Read::Which(all)) => all.into_iter().map(renamed).collect::<Option<Vec<Reading>>>().map(Read::Which),
+        (_, Read::Out(why)) => Some(Read::Out(why.replacen("This screen", name, 1).replacen("this screen", name, 1))),
+        // The answer to the question would be for the screen in use.
+        _ => None,
     }
 }
 
@@ -2704,7 +2833,7 @@ fn beside_a_remark(phrases: &[Phrase], request: &str, parts: &[String], here: &H
                 phrases,
                 &parts[order],
                 here,
-                parts.iter().enumerate().all(|(at, part)| at == order || cover::names_nothing(part)),
+                parts.iter().enumerate().all(|(at, part)| at == order || cover::names_nothing(&without_shows(part))),
             )
     {
         return None;
@@ -2732,7 +2861,124 @@ fn beside_a_remark(phrases: &[Phrase], request: &str, parts: &[String], here: &H
     // In "I want to write something down, lock the screen" the two do not go
     // together. Only an opening is for what is said before it.
     let is_aim = |(at, part): (usize, &String)| at < order && says_what_for(part) && !is_an_opening(card);
-    (others.iter().all(|part| is_beside(part)) && !parts.iter().enumerate().any(is_aim)).then(|| guessed(reading))
+    let is_beside = |part: &String| is_beside(part) || !is_joined(part) && is_what_for(part);
+    if !others.iter().all(|part| is_beside(part)) || parts.iter().enumerate().any(is_aim) {
+        return None;
+    }
+    // An order that is clear alone stays clear beside what names nothing of the desktop.
+    // And "this" is the window in use.
+    let is_window = card.id.starts_with("window.") && matches!(one(phrases, &parts[order], here), Read::One(_));
+    let is_clear = is_window || matches!(held(phrases, &parts[order], here, Kind::Say), Read::One(_)) || reading.evidence == Evidence::Whole;
+    let says_why = |part: &&String| cover::names_nothing(&without_shows(part)) && !part.contains(|c: char| c.is_ascii_digit());
+    Some(if is_clear && order == 0 && others.iter().all(says_why) {
+        Reading {
+            evidence: Evidence::Likely,
+            ..reading
+        }
+    } else {
+        guessed(reading)
+    })
+}
+
+/// What people watch, look at and work on. In "movie time" and "kids movie" it is why
+/// something is asked for.
+fn without_shows(part: &str) -> String {
+    const SHOWS: &[&str] = &[
+        "song", "songs", "track", "music", "video", "videos", "movie", "movies", "film", "podcast", "photo", "photos", "picture", "pictures", "book", "mail", "mails", "game",
+        "message", "messages", "file", "files", "chat", "call", "document", "page",
+    ];
+    let words = part.split(' ').filter(|word| !SHOWS.contains(&phrase::plain(close_edge(word)).as_str()));
+    words.collect::<Vec<_>>().join(" ")
+}
+
+/// True for a few words that only name what an order is for: "movie time", "kids
+/// movie", "tutorial video". A side, a number or a name of something here says more.
+fn is_what_for(part: &str) -> bool {
+    const MORE: &[&str] = &[
+        "no", "not", "dont", "on", "off", "up", "down", "same", "again", "more", "less", "both", "all", "only", "except", "unless", "until", "and", "or", "with", "without",
+        "then", "left", "right", "top", "bottom", "middle", "half", "full", "max", "min", "one", "1", "ones", "other", "another", "next", "last", "first", "second", "third",
+        "wrong", "instead", "too", "also", "to", "in", "at", "by", "from", "like", "every", "always", "never", "bit", "little", "much", "please",
+    ];
+    // "Email Bob" and "keep the music" are orders, and "this is below" says how it should be.
+    const DOES: &[&str] = &[
+        "order",
+        "send",
+        "print",
+        "install",
+        "uninstall",
+        "remove",
+        "delete",
+        "download",
+        "upload",
+        "call",
+        "text",
+        "email",
+        "mail",
+        "write",
+        "read",
+        "book",
+        "buy",
+        "find",
+        "search",
+        "google",
+        "tell",
+        "add",
+        "create",
+        "connect",
+        "disconnect",
+        "check",
+        "translate",
+        "copy",
+        "paste",
+        "type",
+        "click",
+        "say",
+        "ask",
+        "watch",
+        "update",
+        "share",
+        "record",
+        "scroll",
+        "zoom",
+        "rename",
+        "rotate",
+        "flip",
+        "swap",
+        "feed",
+        "cook",
+        "log",
+        "sign",
+        "sort",
+        "run",
+        "launch",
+        "scan",
+        "draw",
+        "explain",
+        "cancel",
+        "forget",
+        "keep",
+        "leave",
+        "stop",
+        "remind",
+        "wake",
+        "use",
+        "try",
+        "mind",
+        "wait",
+        "order",
+        "pay",
+        "message",
+        "ring",
+        "post",
+        "save",
+    ];
+    const SIDES: &[&str] = &["below", "above", "underneath", "beside", "behind", "stacked", "under", "there", "here"];
+    let words = told_words(part);
+    if words.first().is_some_and(|first| DOES.contains(&first.as_str())) || words.last().is_some_and(|last| SIDES.contains(&last.as_str())) {
+        return false;
+    }
+    let is_more = |word: &String| MORE.contains(&word.as_str()) || WHEN.contains(&word.as_str()) || ORDERS.contains(&word.as_str()) || apps::is_known(word);
+    (2..4).contains(&words.len()) && !words.iter().any(is_more) && !part.contains(|c: char| c.is_ascii_digit()) && cover::names_nothing(&without_shows(part))
 }
 
 /// "Can I have others" and "give me something else".
@@ -5340,6 +5586,37 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
     if let Some(reading) = without_what_stays(phrases, parts, here) {
         return Read::One(reading);
     }
+    // "Workspace 3, the spreadsheet is there" says what the place is for.
+    if let [order, why] = parts {
+        let why = why.to_lowercase();
+        let is_there = ["there", "there already", "in there", "on there", "on that one"]
+            .iter()
+            .any(|end| why.ends_with(&format!(" {end}")))
+            && has_an_is(&why);
+        match one(phrases, order, here) {
+            Read::One(reading) if is_there && reading.card.is_some_and(|card| card.id.starts_with("ws.") || card.id == "open.folder") => {
+                return Read::One(Reading {
+                    evidence: Evidence::Likely,
+                    ..reading
+                })
+            }
+            _ => {}
+        }
+    }
+    // "I don't need Steam any more, remove it" takes it off the computer.
+    if let [remark, order] = parts {
+        const GOES: &[&str] = &["remove it", "uninstall it", "delete it", "remove that", "uninstall that", "delete that"];
+        let app = remark
+            .split(' ')
+            .find(|word| apps::is_known(&phrase::plain(word)))
+            .filter(|_| GOES.contains(&order.to_lowercase().as_str()));
+        if let Some(Read::One(reading)) = app.map(|app| one(phrases, &format!("uninstall {app}"), here)) {
+            return Read::One(Reading {
+                evidence: Evidence::Likely,
+                ..reading
+            });
+        }
+    }
     // "Suspend but keep the wifi on".
     let ends = |part: &String| matches!(one(phrases, part, here), Read::One(reading) if puts_out(&reading));
     if parts.iter().any(|part| is_to_stay(part)) && parts.iter().any(ends) {
@@ -5547,6 +5824,11 @@ fn several(phrases: &[Phrase], parts: &[String], here: &Here) -> Read {
         (_, [order]) if read == Read::No => remarks.iter().rev().find_map(|remark| pointed(phrases, remark, order, here)).map_or(Read::No, Read::One),
         _ => read,
     }
+}
+
+fn has_an_is(part: &str) -> bool {
+    part.split(' ')
+        .any(|word| ["is", "are", "be", "its", "it's", "was", "were", "lives", "have"].contains(&word) || word.ends_with("'s"))
 }
 
 /// A computer that sleeps or is off keeps nothing going.
@@ -5969,7 +6251,36 @@ fn is_reason(part: &Part) -> bool {
     const WANTS: &[&str] = &["i need ", "i want ", "i have to ", "id like ", "i would like ", "time to "];
     let line = part.said.iter().map(|word| phrase::plain(word)).collect::<Vec<_>>().join(" ");
     let wants_peace = || WANTS.iter().any(|start| line.starts_with(start)) && line.split(' ').any(|word| PEACE.contains(&word));
-    part.kind == Kind::May && part.reading.values.is_empty() && (is_remark(&line) || wants_peace())
+    part.kind == Kind::May && part.reading.values.is_empty() && (is_remark(&line) || wants_peace()) || opens_for_no_order(part, &line)
+}
+
+/// "I need to check photos" and "editing pictures" alone open something for it. Next to
+/// an order they are why it is given, unless they say to open something.
+fn opens_for_no_order(part: &Part, line: &str) -> bool {
+    const OPENS: &[&str] = &[
+        "open", "start", "launch", "run", "go", "switch", "play", "listen", "hear", "search", "google", "find", "visit", "put", "get", "have", "use",
+    ];
+    const DOES: &[&str] = &[
+        "editing",
+        "checking",
+        "reading",
+        "writing",
+        "watching",
+        "drawing",
+        "sorting",
+        "looking",
+        "working",
+        "answering",
+        "browsing",
+    ];
+    let words: Vec<&str> = line.split(' ').collect();
+    let is_doing = DOES.contains(&words[0]) && words.len() > 1;
+    // "Open Steam, I want to play" plays no music, and "Bluetooth off, I need to save
+    // battery" has its order.
+    if says_what_for(line) && (line.ends_with(" play") || line.contains(" save ") && ["battery", "power"].contains(words.last().unwrap_or(&""))) {
+        return true;
+    }
+    part.reading.card.is_some_and(is_an_opening) && (is_doing || says_what_for(line)) && !words.iter().any(|word| OPENS.contains(word))
 }
 
 /// The words of a remark, with "battery's" as "battery is".
@@ -9146,8 +9457,74 @@ open.search	may	look for {text}
         }
     }
 
+    /// A laptop with a monitor beside it.
+    fn two_screens() -> Kit {
+        let one = |name: &str, about: &str, is_here: bool, x: i64| {
+            json!({
+                "id": x, "name": name, "description": about, "width": 1920, "height": 1080, "refreshRate": 60.0, "x": x, "y": 0, "scale": 1.0, "transform": 0,
+                "focused": is_here, "activeWorkspace": { "id": 1, "name": "1" }, "dpmsStatus": true, "mirrorOf": "none",
+                "availableModes": ["1920x1080@60.00Hz", "1920x1080@75.00Hz", "1280x1024@60.02Hz"],
+            })
+        };
+        let kit = Kit::new();
+        let both = json!([one("eDP-1", "BOE 0x1", true, 0), one("DP-3", "Dell Inc. P2419H", false, 1920)]);
+        kit.sys.reply("hypr j/monitors", &both.to_string());
+        kit
+    }
+
     #[test]
-    fn an_order_beside_a_remark_in_any_words_is_a_guess() {
+    fn a_screen_that_is_named_is_the_one_that_changes() {
+        let kit = two_screens();
+        for (request, wanted) in [
+            ("set the external monitor to 1280x1024", "Set DP-3 to 1280x1024"),
+            ("60hz on the old one pls", "Run DP-3 at 60 Hz"),
+            ("put the dell at 75 hertz", "Run DP-3 at 75 Hz"),
+            ("turn the second screen upside down", "Turn DP-3 upside down"),
+            ("rotate the vga monitor to the left", "Turn DP-3 to the left"),
+            ("set dp-3 to 1280x1024", "Set DP-3 to 1280x1024"),
+            // This is the one in use.
+            ("set the laptop screen to 1280x1024", "Set the screen to 1280x1024"),
+            ("set the monitor to 1280x1024", "Set the screen to 1280x1024"),
+        ] {
+            match super::read(request, &kit.here()) {
+                Read::One(reading) => assert_eq!(reading.title, wanted, "{request}"),
+                read => panic!("{request}: {read:?}"),
+            }
+        }
+        assert!(matches!(super::read("turn the vga monitor sideways", &kit.here()), Read::Which(ways) if ways.iter().all(|way| way.title.starts_with("Turn DP-3 "))));
+        assert!(matches!(super::read("set the other monitor to 4k", &kit.here()), Read::Out(why) if why.starts_with("DP-3 can do ")));
+        assert!(matches!(super::read("set edp-7 to 1280x1024", &kit.here()), Read::Out(why) if why.starts_with("No screen is called that")));
+    }
+
+    #[test]
+    fn a_reason_is_no_second_step() {
+        let mut kit = desktop();
+        kit.apps = Shelf::of(vec![
+            app("steam.desktop", "Steam"),
+            app("spotify.desktop", "Spotify"),
+            app("calc.desktop", "LibreOffice Calc"),
+        ]);
+        for (request, id, evidence) in [
+            ("normal colors again, i need to check photos", "night.off", Evidence::Likely),
+            ("night light off, editing pictures", "night.off", Evidence::Likely),
+            ("night light off and open photos", "several", Evidence::Likely),
+            ("open steam, i want to play", "open.app", Evidence::Likely),
+            ("bluetooth off, i need to save battery", "bt.off", Evidence::Likely),
+            ("make this fullscreen, movie time", "window.full", Evidence::Likely),
+            ("pin this window, tutorial video", "window.pin", Evidence::Likely),
+            ("workspace 3, the spreadsheet is there", "ws.go", Evidence::Likely),
+            ("move this window to the other workspace, number 3", "window.to_ws", Evidence::Whole),
+            ("uninstall spotify, i dont use it", "app.remove", Evidence::Likely),
+            ("only use the big screen, laptop panel off", "laptop.off", Evidence::Likely),
+            ("open report.pdf", "open.look", Evidence::Likely),
+            ("open reddit dot com", "open.address", Evidence::Whole),
+        ] {
+            assert_eq!(real(request, &kit), Some((id, evidence)), "{request}");
+        }
+    }
+
+    #[test]
+    fn an_order_beside_a_remark_in_any_words_is_read() {
         let kit = Kit::new();
         for (request, card) in [
             ("kill the gaps, i want every pixel", "gaps.off"),
@@ -9162,9 +9539,9 @@ open.search	may	look for {text}
         ] {
             assert_eq!(real(request, &kit).map(|(id, _)| id), Some(card), "{request}");
         }
-        // No phrase has these words, so the box says that it is not sure.
+        // The order is clear alone, and what is beside it names nothing of the desktop.
         for request in ["turn off the wifi i want to focus", "battery saver please, no plug anywhere near me"] {
-            assert_eq!(real(request, &kit).map(|(_, evidence)| evidence), Some(Evidence::Guess), "{request}");
+            assert_eq!(real(request, &kit).map(|(_, evidence)| evidence), Some(Evidence::Likely), "{request}");
         }
     }
 
@@ -9241,7 +9618,7 @@ open.search	may	look for {text}
         for (request, id, evidence) in [
             ("bluetooth off, it keeps grabbing my 2.4 dongle", "bt.off", Evidence::Guess),
             ("turn off notifications, recording vocals", "quiet.on", Evidence::Likely),
-            ("open the text editor i need to write a list before i forget", "open.editor", Evidence::Guess),
+            ("open the text editor i need to write a list before i forget", "open.editor", Evidence::Likely),
             ("hide the top bar for the demo", "bar.hide", Evidence::Likely),
             ("that's me done for today, turn it off", "shutdown", Evidence::Guess),
             ("turn it off, night", "shutdown", Evidence::Likely),
@@ -9360,7 +9737,7 @@ open.search	may	look for {text}
             ("turn the wifi of and on again", "Restart Wi-Fi Whole"),
             ("turn bluetooth on and open its settings", "Turn Bluetooth on + Open the Bluetooth panel Likely"),
             ("no wifi here so turn it off", "Turn Wi-Fi off Guess"),
-            ("turn bluetooth off it always adds latency", "Turn Bluetooth off Guess"),
+            ("turn bluetooth off it always adds latency", "Turn Bluetooth off Likely"),
             ("white mode burns my eyes, the light theme is blinding", "Use a dark theme Likely"),
             ("sun is right on my screen, i cant read anything", "Make the screen brighter Likely"),
             ("its far too bright in here at this time of night", "Make the screen darker Likely"),
