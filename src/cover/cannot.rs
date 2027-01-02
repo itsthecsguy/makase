@@ -721,6 +721,11 @@ fn changes_a_reminder(words: &[String]) -> bool {
     // "Make the laundry reminder half an hour later" and "start the timer again".
     let is_ring = |at: usize| is_one(&words[at], "the my that this") && words[at + 1..].iter().take(3).any(|word| is_one(word, "reminder timer alarm countdown"));
     let is_made = first.is_some_and(|at| is_one(&words[at], "make let start set give"));
+    // "The timer needs 5 more minutes".
+    let counts = words.iter().any(|word| is_count(word) && word != "a" || word.starts_with(|c: char| c.is_ascii_digit()));
+    if counts && first.is_some_and(is_ring) {
+        return true;
+    }
     let is_moved = words.iter().any(|word| is_one(word, "later earlier longer shorter sooner again"));
     if is_made && is_moved && (1..words.len().min(4)).any(is_ring) && !words.iter().any(|word| is_one(word, "to about that")) {
         return true;

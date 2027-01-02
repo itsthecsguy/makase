@@ -622,7 +622,7 @@ impl Reader<'_> {
                     end,
                     &["before", "before that", "before it", "earlier", "ahead", "in advance", "beforehand", "early", "before then"],
                 )?;
-                Some(early).filter(|_| end == words.len())?
+                (end == words.len()).then_some(early)?
             }
             None => return None,
         };

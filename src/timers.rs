@@ -122,6 +122,10 @@ pub fn which(words: &[&str]) -> Took {
         "notification",
         "notifications",
         "it",
+        // "Add 2 hours to the project in my time tracker".
+        "in",
+        "my",
+        "project",
     ];
     const LEADS: &[&str] = &["the", "my", "that", "this", "about", "for", "to", "of", "called", "named"];
     /// "Turn that timer off" names none.
