@@ -130,6 +130,9 @@ const BEFORE: &[&str] = &[
     "kindly",
     "now",
     "hi there",
+    "thanks",
+    "thank you",
+    "thx",
     "ay",
     "aye",
     "ayo",
@@ -1278,6 +1281,9 @@ fn wished(words: &[&str]) -> Vec<String> {
             // "I need bluetooth", "time for some music", "I could use bigger text".
             let has = rest.join(" ");
             out.extend(["open", "turn on", "play", "show", "take", "use"].iter().map(|verb| format!("{verb} {has}")));
+            if let ["listening", "to", thing @ ..] = rest {
+                out.push(format!("play {}", thing.join(" ")));
+            }
             if let [more, thing @ ..] = rest {
                 out.push(format!("make the {} {more}", thing.join(" ")));
             }
@@ -1298,7 +1304,9 @@ fn wished(words: &[&str]) -> Vec<String> {
                 .copied()
                 .filter(|word| !["turned", "switched", "set", "moved", "placed"].contains(word))
                 .collect();
-            let is_was = |at: &usize| ["was", "were"].contains(&rest[*at]);
+            // "Make sure the wifi is off" is an order. "I think it is off" is none.
+            let is_now = |word: &str| words.starts_with(&["make", "sure"]) && ["is", "are"].contains(&word);
+            let is_was = |at: &usize| ["was", "were"].contains(&rest[*at]) || is_now(rest[*at]);
             let to_be = rest.windows(2).position(|pair| pair == ["to", "be"]).map(|at| (at, 2));
             match to_be.or_else(|| (1..rest.len()).find(is_was).map(|at| (at, 1))) {
                 Some((at, long)) => (rest[..at].to_vec(), rest[at + long..].to_vec()),
@@ -4190,6 +4198,9 @@ open.search	may	look for {text}
             ("mute the sound but not the alarm", "no"),
             ("mute everything but spotify", "no"),
             ("i wanted to mute the mic", "Mute the microphone"),
+            ("make sure the wifi is off", "Turn Wi-Fi off"),
+            ("i think the wifi is off", "no"),
+            ("thanks, now hide the bar", "Hide the bar"),
             ("not that, i meant the microphone", "no"),
             ("do not disturb", "Turn do not disturb on"),
         ]);
