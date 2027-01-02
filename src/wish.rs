@@ -766,12 +766,12 @@ fn powered(words: &[&str]) -> Option<&'static str> {
     let has = |list: &[&str]| words.iter().any(|word| list.contains(word));
     let known = |word: &&str| [IDLE, MAY].iter().any(|list| list.split_whitespace().any(|one| one == *word)) || NIGHT.contains(word);
     // "Restart it" may be for Wi-Fi or the sound, and a question follows.
-    if !(2..=12).contains(&words.len()) || !words.iter().all(|word| known(&word)) || has(&["rather", "can", "should"]) && has(&["i"]) {
+    if !(2..=12).contains(&words.len()) || !words.iter().all(known) || has(&["rather", "can", "should"]) && has(&["i"]) {
         return None;
     }
     let pair = |first: &[&str], then: &str| words.windows(2).any(|pair| first.contains(&pair[0]) && pair[1] == then);
     // "That night thing" is the night light.
-    let says_bye = words.last().is_some_and(|last| NIGHT.contains(last)) && !has(&["that", "this", "thing"]);
+    let says_bye = words.last().is_some_and(|last| NIGHT.contains(last)) && !pair(&["at", "by", "every"], words[words.len() - 1]) && !has(&["that", "this", "thing"]);
     let leaves = says_bye || has(&["tomorrow"]) || has(&["done", "finished", "finish"]) || pair(&["going"], "home");
     // "Turn it off on my computer" is about something else.
     let is_it = has(&["it"]) && has(COMPUTER);
@@ -1118,6 +1118,7 @@ mod tests {
             "mouse at max speed",
             "the music when i lock the screen",
             "turn it off",
+            "turn it off at night",
             "restart it",
             "restart",
             "the wifi is stuck give it a restart",
